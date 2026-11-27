@@ -1,6 +1,6 @@
 # dwlle Control Plane API
 
-FastAPI 控制平面基础工程，默认使用 PostgreSQL 持久化。当前提供 OIDC/JWT 认证、Workspace 级 RBAC、关键写操作审计，以及 Workspace、Scenario、Workflow、不可变 WorkflowVersion 和 Run API。Run 仅记录关联已发布版本的 queued 实例，执行引擎和 MCP 尚未接入。
+FastAPI 控制平面基础工程，默认使用 PostgreSQL 持久化。当前提供 OIDC/JWT 认证、Workspace 级 RBAC、关键写操作审计，以及 Workspace、Scenario、Workflow、不可变 WorkflowVersion 和 Run API。发布版本可单向编译到 DolphinScheduler 3.4.3，手动运行可同步状态，失败运行提供不调用模型的规则诊断；MCP 尚未接入。
 
 ## 启动
 
@@ -31,6 +31,21 @@ API 通过以下环境变量配置：
 | `DWLLE_OIDC_ALGORITHMS` | `RS256` | 允许的签名算法，多个值用逗号分隔 |
 
 在 Keycloak 中为 Web Client 配置 Audience Mapper，使 Access Token 包含 `dwlle-api` audience。API 使用 JWKS 验证签名、issuer、audience、`iat` 和 `exp`；OIDC Token 中的角色不会转化为 dwlle 权限。
+
+## DolphinScheduler 配置
+
+发布和手动运行需要可用的 DolphinScheduler 3.4.3 项目、API Token 和 Trino 数据源。所有 DS 请求集中在 `app/clients/dolphinscheduler.py`，Token 只从服务端配置读取：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `DWLLE_DS_BASE_URL` | 空 | DS 上下文根，例如 `http://dolphinscheduler:12345/dolphinscheduler` |
+| `DWLLE_DS_PROJECT_CODE` | `0` | DS 项目 code，必须为正整数 |
+| `DWLLE_DS_TOKEN` | 空 | DS 服务账号 API Token，通过密钥管理注入 |
+| `DWLLE_DS_TIMEOUT_SECONDS` | `10.0` | 每次 DS HTTP 请求的超时时间 |
+| `DWLLE_DS_TENANT_CODE` | `default` | 执行任务的 DS 租户 code |
+| `DWLLE_DS_TRINO_DATASOURCE_ID` | `0` | DS 中 Trino 数据源 ID，必须为正整数 |
+
+未配置、连接失败、超时、认证失败或 DS 业务错误都会返回明确错误，不会生成本地伪造的成功运行。`quality_check` 目前仅支持 `not_null`，编译时必须能从 DataAssetBinding resolver 或节点 `config.table` 得到经过校验的物理表名。
 
 ## 用户与角色引导
 
@@ -93,3 +108,5 @@ uv run pytest
 - `POST /api/v1/workflows/{id}/runs`
 - `GET /api/v1/runs?workspace_id=1&workflow_id=1`
 - `GET /api/v1/runs/{id}`
+- `POST /api/v1/runs/{id}/sync`
+- `GET /api/v1/runs/{id}/diagnosis`

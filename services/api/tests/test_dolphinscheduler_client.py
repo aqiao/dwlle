@@ -1,0 +1,188 @@
+import io
+import json
+from datetime import UTC, datetime
+from types import TracebackType
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs
+from urllib.request import Request
+
+import pytest
+
+from app.clients.dolphinscheduler import (
+    DolphinSchedulerClient,
+    DolphinSchedulerConfigurationError,
+    DolphinSchedulerResponseError,
+    DolphinSchedulerUnavailableError,
+    DSWorkflowDefinition,
+    DSWorkflowEdge,
+    DSWorkflowNode,
+)
+
+
+class FakeResponse:
+    def __init__(self, data: object, code: int = 0) -> None:
+        self.body = json.dumps({"code": code, "msg": "rejected", "data": data}).encode()
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(
+        self,
+        _type: type[BaseException] | None,
+        _value: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        return None
+
+    def read(self, _limit: int = -1) -> bytes:
+        return self.body
+
+
+def install_responses(
+    monkeypatch: pytest.MonkeyPatch, responses: list[object]
+) -> list[tuple[Request, float]]:
+    calls: list[tuple[Request, float]] = []
+
+    def fake_urlopen(request: Request, timeout: float) -> FakeResponse:
+        calls.append((request, timeout))
+        response = responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        assert isinstance(response, FakeResponse)
+        return response
+
+    monkeypatch.setattr("app.clients.dolphinscheduler.urlopen", fake_urlopen)
+    return calls
+
+
+def make_client() -> DolphinSchedulerClient:
+    return DolphinSchedulerClient(
+        base_url="http://ds.test/dolphinscheduler",
+        project_code=77,
+        token="ds-secret",
+        timeout_seconds=2.5,
+    )
+
+
+def make_definition() -> DSWorkflowDefinition:
+    return DSWorkflowDefinition(
+        name="dwlle-workflow-1-v1",
+        description="one-way",
+        nodes=[
+            DSWorkflowNode("sql", {"name": "sql", "taskParams": "{}"}),
+            DSWorkflowNode("quality", {"name": "quality", "taskParams": "{}"}),
+        ],
+        edges=[DSWorkflowEdge("sql", "quality")],
+    )
+
+
+def test_create_workflow_uses_343_contract_auth_and_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = install_responses(
+        monkeypatch,
+        [FakeResponse([101, 102]), FakeResponse({"code": 9001}), FakeResponse(True)],
+    )
+
+    code = make_client().create_workflow(make_definition())
+
+    assert code == 9001
+    assert len(calls) == 3
+    assert calls[0][0].full_url.endswith("/projects/77/task-definition/gen-task-codes?genNum=2")
+    assert calls[1][0].full_url.endswith("/projects/77/workflow-definition")
+    assert calls[2][0].full_url.endswith("/projects/77/workflow-definition/9001/release")
+    assert all(request.get_header("Token") == "ds-secret" for request, _ in calls)
+    assert all(timeout == 2.5 for _, timeout in calls)
+    create_form = parse_qs(calls[1][0].data.decode())
+    tasks = json.loads(create_form["taskDefinitionJson"][0])
+    relations = json.loads(create_form["taskRelationJson"][0])
+    assert [task["code"] for task in tasks] == [101, 102]
+    assert [(item["preTaskCode"], item["postTaskCode"]) for item in relations] == [
+        (0, 101),
+        (101, 102),
+    ]
+    assert parse_qs(calls[2][0].data.decode())["releaseState"] == ["ONLINE"]
+
+
+def test_start_workflow_uses_instance_api_and_failure_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = install_responses(monkeypatch, [FakeResponse([42])])
+
+    run_id = make_client().start_workflow(9001)
+
+    assert run_id == "42"
+    request = calls[0][0]
+    assert request.full_url.endswith("/projects/77/executors/start-workflow-instance")
+    form = parse_qs(request.data.decode())
+    assert form["workflowDefinitionCode"] == ["9001"]
+    assert form["failureStrategy"] == ["END"]
+    assert form["dryRun"] == ["0"]
+
+
+@pytest.mark.parametrize(
+    ("ds_state", "expected"),
+    [
+        ("SERIAL_WAIT", "queued"),
+        ("RUNNING_EXECUTION", "running"),
+        ("SUCCESS", "succeeded"),
+        ("FAILURE", "failed"),
+        ("STOP", "cancelled"),
+    ],
+)
+def test_run_status_mapping(monkeypatch: pytest.MonkeyPatch, ds_state: str, expected: str) -> None:
+    install_responses(
+        monkeypatch,
+        [
+            FakeResponse(
+                {
+                    "id": 42,
+                    "workflowDefinitionCode": 9001,
+                    "state": ds_state,
+                    "startTime": "2026-11-27 10:00:00",
+                    "endTime": None,
+                }
+            )
+        ],
+    )
+
+    snapshot = make_client().get_workflow_run("42")
+
+    assert snapshot.status == expected
+    assert snapshot.external_workflow_code == 9001
+    assert snapshot.started_at == datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
+
+
+def test_http_authentication_error_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = Request("http://ds.test/dolphinscheduler")
+    install_responses(
+        monkeypatch,
+        [HTTPError(request.full_url, 401, "unauthorized", {}, io.BytesIO(b"secret"))],
+    )
+
+    with pytest.raises(DolphinSchedulerResponseError, match="authentication was rejected"):
+        make_client().start_workflow(9001)
+
+
+@pytest.mark.parametrize("error", [URLError("connection refused"), TimeoutError()])
+def test_transport_errors_are_explicit(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    install_responses(monkeypatch, [error])
+
+    with pytest.raises(DolphinSchedulerUnavailableError):
+        make_client().start_workflow(9001)
+
+
+def test_business_error_is_not_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    install_responses(monkeypatch, [FakeResponse(None, code=1)])
+
+    with pytest.raises(DolphinSchedulerResponseError, match="rejected"):
+        make_client().start_workflow(9001)
+
+
+def test_missing_configuration_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = install_responses(monkeypatch, [])
+    client = DolphinSchedulerClient(base_url="", project_code=0, token="")
+
+    with pytest.raises(DolphinSchedulerConfigurationError):
+        client.start_workflow(9001)
+    assert calls == []

@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     oidc_audience: str = "dwlle-api"
     oidc_jwks_url: str | None = None
     oidc_algorithms: str = "RS256"
+    ds_base_url: str = ""
+    ds_project_code: int = 0
+    ds_token: str = ""
+    ds_timeout_seconds: float = 10.0
+    ds_tenant_code: str = "default"
+    ds_trino_datasource_id: int = 0
 
     @property
     def oidc_algorithm_list(self) -> list[str]:

@@ -23,7 +23,14 @@ def create_published_workflow(client: TestClient, tenant: str = "tenant-a") -> t
     publish_response = client.post(
         f"/api/v1/workflows/{workflow_id}/publish",
         headers=auth_headers(f"{tenant}-admin"),
-        json={"definition": {"nodes": [{"id": "source", "type": "postgresql"}], "edges": []}},
+        json={
+            "definition": {
+                "nodes": [
+                    {"id": "source", "type": "trino_sql", "config": {"sql": "SELECT 1"}}
+                ],
+                "edges": [],
+            }
+        },
     )
     return workspace_id, workflow_id, publish_response.json()["id"]
 
@@ -35,8 +42,12 @@ def publish_next_version(client: TestClient, workflow_id: int) -> int:
         json={
             "definition": {
                 "nodes": [
-                    {"id": "source", "type": "postgresql"},
-                    {"id": "transform", "type": "trino"},
+                    {"id": "source", "type": "trino_sql", "config": {"sql": "SELECT 1"}},
+                    {
+                        "id": "transform",
+                        "type": "trino_sql",
+                        "config": {"sql": "SELECT 2"},
+                    },
                 ],
                 "edges": [{"source": "source", "target": "transform"}],
             }
@@ -58,7 +69,7 @@ def test_create_list_and_get_run(client: TestClient) -> None:
     assert run["status"] == "queued"
     assert run["trigger_type"] == "manual"
     assert run["attempt"] == 1
-    assert run["external_run_id"] is None
+    assert run["external_run_id"] == "1"
 
     list_response = client.get(
         "/api/v1/runs",

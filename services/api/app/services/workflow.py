@@ -2,15 +2,28 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.clients.dolphinscheduler import DolphinSchedulerError, DolphinSchedulerGateway
 from app.models.scenario import Scenario
 from app.models.workflow import Workflow, WorkflowVersion
 from app.models.workspace import Workspace
 from app.schemas.workflow import WorkflowCreate, WorkflowDefinition
+from app.services.dolphinscheduler_compiler import (
+    DolphinSchedulerCompiler,
+    QualityTableResolver,
+    WorkflowCompileError,
+)
 
 
 class WorkflowService:
-    def __init__(self, db: Session) -> None:
+    def __init__(
+        self,
+        db: Session,
+        ds_client: DolphinSchedulerGateway | None = None,
+        compiler: DolphinSchedulerCompiler | None = None,
+    ) -> None:
         self.db = db
+        self.ds_client = ds_client
+        self.compiler = compiler
 
     def create(self, tenant_id: str, payload: WorkflowCreate) -> Workflow:
         workspace = self.db.get(Workspace, payload.workspace_id)
@@ -70,15 +83,41 @@ class WorkflowService:
         return workflow
 
     def publish(
-        self, tenant_id: str, workflow_id: int, definition: WorkflowDefinition
+        self,
+        tenant_id: str,
+        workflow_id: int,
+        definition: WorkflowDefinition,
+        quality_table_resolver: QualityTableResolver | None = None,
     ) -> WorkflowVersion:
         workflow = self.get(tenant_id, workflow_id)
         self._validate_definition(definition)
+        if self.ds_client is None or self.compiler is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="DolphinScheduler publishing is not configured",
+            )
         version_number = workflow.current_version + 1
+        try:
+            compiled = self.compiler.compile(
+                workflow_id=workflow.id,
+                version=version_number,
+                definition=definition,
+                quality_table_resolver=quality_table_resolver,
+            )
+            external_workflow_code = self.ds_client.create_workflow(compiled)
+        except WorkflowCompileError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
+            ) from error
+        except DolphinSchedulerError as error:
+            raise HTTPException(
+                status_code=error.http_status, detail=error.public_message
+            ) from error
         version = WorkflowVersion(
             workflow_id=workflow.id,
             version=version_number,
             definition=definition.model_dump(),
+            external_workflow_code=external_workflow_code,
             status="published",
         )
         workflow.current_version = version_number

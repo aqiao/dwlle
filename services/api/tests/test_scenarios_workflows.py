@@ -50,14 +50,23 @@ def test_scenario_and_workflow_publish(client: TestClient) -> None:
         json={
             "definition": {
                 "nodes": [
-                    {"id": "source", "type": "mysql", "config": {"table": "orders"}},
-                    {"id": "transform", "type": "trino", "config": {"query": "select 1"}},
-                    {"id": "quality", "type": "quality", "config": {"rules": ["not_null"]}},
+                    {
+                        "id": "transform",
+                        "type": "trino_sql",
+                        "config": {"sql": "SELECT 1 AS id"},
+                    },
+                    {
+                        "id": "quality",
+                        "type": "quality_check",
+                        "config": {
+                            "rule": "not_null",
+                            "dataset_asset_id": 1,
+                            "column": "id",
+                            "table": "curated.orders",
+                        },
+                    },
                 ],
-                "edges": [
-                    {"source": "source", "target": "transform"},
-                    {"source": "transform", "target": "quality"},
-                ],
+                "edges": [{"source": "transform", "target": "quality"}],
             }
         },
     )
@@ -65,7 +74,8 @@ def test_scenario_and_workflow_publish(client: TestClient) -> None:
     version = publish_response.json()
     assert version["version"] == 1
     assert version["status"] == "published"
-    assert version["definition"]["nodes"][0]["id"] == "source"
+    assert version["definition"]["nodes"][0]["id"] == "transform"
+    assert version["external_workflow_code"] == 1001
     assert version["published_at"] is not None
 
     versions_response = client.get(
@@ -74,6 +84,7 @@ def test_scenario_and_workflow_publish(client: TestClient) -> None:
     )
     assert versions_response.status_code == 200
     assert len(versions_response.json()) == 1
+    assert versions_response.json()[0]["external_workflow_code"] == 1001
 
     workflow_get = client.get(
         f"/api/v1/workflows/{workflow_id}",

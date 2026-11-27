@@ -63,5 +63,6 @@ class WorkflowVersionRead(BaseModel):
     workflow_id: int
     version: int
     definition: WorkflowDefinition
+    external_workflow_code: int | None
     status: Literal["draft", "published", "archived"]
     published_at: datetime
