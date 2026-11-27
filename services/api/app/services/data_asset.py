@@ -141,3 +141,27 @@ class DataAssetService:
                 .order_by(DataAssetBinding.environment, DataAssetBinding.id)
             ).all()
         )
+
+    def quality_table_reference(
+        self, tenant_id: str, workspace_id: int, asset_id: int, environment: str
+    ) -> str:
+        asset = self.get_for_tenant(tenant_id, asset_id)
+        if asset.workspace_id != workspace_id or asset.asset_type != "dataset":
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Quality checks require a DatasetAsset in the same Workspace",
+            )
+        binding = self.db.scalar(
+            select(DataAssetBinding).where(
+                DataAssetBinding.asset_id == asset.id,
+                DataAssetBinding.environment == environment,
+            )
+        )
+        if binding is None or not all(
+            (binding.catalog, binding.database_name, binding.table_name)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"DatasetAsset has no complete table binding for {environment}",
+            )
+        return f"{binding.catalog}.{binding.database_name}.{binding.table_name}"

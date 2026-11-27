@@ -8,6 +8,7 @@ from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
 from app.schemas.workflow import WorkflowCreate, WorkflowPublish, WorkflowRead, WorkflowVersionRead
+from app.services.data_asset import DataAssetService
 from app.services.dolphinscheduler_compiler import (
     DolphinSchedulerCompiler,
     get_dolphinscheduler_compiler,
@@ -72,8 +73,17 @@ def publish_workflow(
     compiler: Annotated[DolphinSchedulerCompiler, Depends(get_dolphinscheduler_compiler)],
 ) -> WorkflowVersionRead:
     workflow = AuthorizationService(db).require_workflow(actor, workflow_id, Role.DEVELOPER)
+
+    def resolve_quality_table(asset_id: int) -> str:
+        return DataAssetService(db).quality_table_reference(
+            workflow.tenant_id, workflow.workspace_id, asset_id, workflow.environment
+        )
+
     version = WorkflowService(db, ds_client, compiler).publish(
-        workflow.tenant_id, workflow_id, payload.definition
+        workflow.tenant_id,
+        workflow_id,
+        payload.definition,
+        quality_table_resolver=resolve_quality_table,
     )
     AuditService(db).record(
         actor,
