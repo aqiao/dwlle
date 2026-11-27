@@ -7,6 +7,7 @@ from app.models.scenario import Scenario
 from app.models.workflow import Workflow, WorkflowVersion
 from app.models.workspace import Workspace
 from app.schemas.workflow import WorkflowCreate, WorkflowDefinition
+from app.services.components import ComponentValidationError, validate_component_node
 from app.services.dolphinscheduler_compiler import (
     DolphinSchedulerCompiler,
     QualityTableResolver,
@@ -139,6 +140,14 @@ class WorkflowService:
 
     @staticmethod
     def _validate_definition(definition: WorkflowDefinition) -> None:
+        for node in definition.nodes:
+            try:
+                validate_component_node(node)
+            except ComponentValidationError as error:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
+                ) from error
+
         node_ids = [node.id for node in definition.nodes]
         if len(node_ids) != len(set(node_ids)):
             raise HTTPException(

@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +21,11 @@ class Settings(BaseSettings):
     ds_timeout_seconds: float = 10.0
     ds_tenant_code: str = "default"
     ds_trino_datasource_id: int = 0
+    trino_base_url: str = ""
+    trino_user: str = "dwlle"
+    trino_catalog: str | None = None
+    trino_schema: str | None = None
+    trino_timeout_seconds: float = Field(default=30, gt=0, le=300)
 
     @property
     def oidc_algorithm_list(self) -> list[str]:

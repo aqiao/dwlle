@@ -26,7 +26,7 @@ def create_published_workflow(client: TestClient, tenant: str = "tenant-a") -> t
         json={
             "definition": {
                 "nodes": [
-                    {"id": "source", "type": "trino_sql", "config": {"sql": "SELECT 1"}}
+                    {"id": "sql-1", "type": "trino_sql", "config": {"sql": "SELECT 1"}}
                 ],
                 "edges": [],
             }
@@ -42,14 +42,10 @@ def publish_next_version(client: TestClient, workflow_id: int) -> int:
         json={
             "definition": {
                 "nodes": [
-                    {"id": "source", "type": "trino_sql", "config": {"sql": "SELECT 1"}},
-                    {
-                        "id": "transform",
-                        "type": "trino_sql",
-                        "config": {"sql": "SELECT 2"},
-                    },
+                    {"id": "sql-1", "type": "trino_sql", "config": {"sql": "SELECT 1"}},
+                    {"id": "sql-2", "type": "trino_sql", "config": {"sql": "SELECT 2"}},
                 ],
-                "edges": [{"source": "source", "target": "transform"}],
+                "edges": [{"source": "sql-1", "target": "sql-2"}],
             }
         },
     )

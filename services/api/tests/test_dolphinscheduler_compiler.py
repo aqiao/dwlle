@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app.schemas.workflow import WorkflowDefinition
+from app.schemas.workflow import WorkflowDefinition, WorkflowNode
 from app.services.dolphinscheduler_compiler import DolphinSchedulerCompiler, WorkflowCompileError
 
 
@@ -50,8 +50,9 @@ def test_compile_trino_and_quality_nodes_one_way() -> None:
 
 
 def test_compile_rejects_unsupported_node() -> None:
-    definition = WorkflowDefinition.model_validate(
-        {"nodes": [{"id": "legacy", "type": "postgresql", "config": {}}], "edges": []}
+    definition = WorkflowDefinition.model_construct(
+        nodes=[WorkflowNode.model_construct(id="legacy", type="postgresql", config={})],
+        edges=[],
     )
 
     with pytest.raises(WorkflowCompileError, match="Unsupported workflow node type"):

@@ -51,22 +51,15 @@ def test_scenario_and_workflow_publish(client: TestClient) -> None:
             "definition": {
                 "nodes": [
                     {
-                        "id": "transform",
+                        "id": "sql-1",
                         "type": "trino_sql",
-                        "config": {"sql": "SELECT 1 AS id"},
-                    },
-                    {
-                        "id": "quality",
-                        "type": "quality_check",
-                        "config": {
-                            "rule": "not_null",
-                            "dataset_asset_id": 1,
-                            "column": "id",
-                            "table": "curated.orders",
-                        },
-                    },
+                        "name": "转换订单",
+                        "config": {"sql": "SELECT 1 AS id", "output_asset_id": None},
+                        "inputs": [],
+                        "outputs": [],
+                    }
                 ],
-                "edges": [{"source": "transform", "target": "quality"}],
+                "edges": [],
             }
         },
     )
@@ -74,7 +67,7 @@ def test_scenario_and_workflow_publish(client: TestClient) -> None:
     version = publish_response.json()
     assert version["version"] == 1
     assert version["status"] == "published"
-    assert version["definition"]["nodes"][0]["id"] == "transform"
+    assert version["definition"]["nodes"][0]["id"] == "sql-1"
     assert version["external_workflow_code"] == 1001
     assert version["published_at"] is not None
 
@@ -108,7 +101,15 @@ def test_workflow_rejects_cycle(client: TestClient) -> None:
         headers=auth_headers(),
         json={
             "definition": {
-                "nodes": [{"id": "a", "type": "trino"}, {"id": "b", "type": "quality"}],
+                "nodes": [
+                    {"id": "a", "type": "trino_sql", "config": {"sql": "SELECT 1"}},
+                    {
+                        "id": "b",
+                        "type": "quality_check",
+                        "config": {"rule": "not_null", "dataset_asset_id": 1, "column": "id"},
+                        "inputs": [1],
+                    },
+                ],
                 "edges": [
                     {"source": "a", "target": "b"},
                     {"source": "b", "target": "a"},
