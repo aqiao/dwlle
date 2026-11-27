@@ -1158,3 +1158,70 @@ body { font-size: 14px; }
 .login-button { width: 100%; min-height: 42px; padding: 0 18px; }
 .login-error { margin-top: 16px; padding: 10px; border-radius: 6px; color: #b42318; background: #fef3f2; font-size: 12px; }
 .login-security { margin-top: 22px; display: inline-flex; align-items: center; gap: 5px; color: #98a2b3; font-size: 11px; }
+
+
+/* Alpha API integration */
+.integration-form-card, .binding-card, .query-editor-card, .query-result-card { padding: 20px; margin-bottom: 16px; }
+.integration-form { display: flex; flex-direction: column; gap: 14px; }
+.integration-form label, .query-context label { display: flex; flex-direction: column; gap: 6px; color: #647287; font-size: 12px; }
+.integration-form input, .integration-form select, .integration-form textarea, .query-context input { width: 100%; min-height: 36px; padding: 8px 10px; border: 1px solid #dfe5ed; border-radius: 6px; background: #fff; font-size: 12px; }
+.integration-form textarea { min-height: 76px; resize: vertical; }
+.integration-form .form-row { align-items: start; }
+.integration-form .three-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.integration-form > .page-actions, .publish-bar > .button { align-self: flex-end; }
+.inline-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 11px 13px; border: 1px solid #f0c7cb; border-radius: 7px; background: #fff4f4; color: #a53c47; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+.integration-form .inline-alert { margin-bottom: 0; }
+.binding-card { margin-top: 16px; }
+.binding-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.binding-summary span { padding: 6px 9px; border-radius: 6px; background: #f1f3f6; color: #7c8898; font-size: 11px; }
+.binding-summary .bound { background: #eaf8f3; color: #168d6b; }
+.back-link { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 10px; padding: 0; color: #68788e; font-size: 12px; }
+.workflow-form-page .page-header h1 { margin: 0 0 8px; }
+.workflow-form-page .page-header p { color: var(--muted); font-size: 12px; }
+.workflow-form-flow { display: grid; grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr); align-items: stretch; margin-bottom: 16px; }
+.node-form-card { padding: 20px; }
+.node-form-card .integration-form { margin-top: 18px; }
+.workflow-sql-input { min-height: 180px !important; font-family: "SFMono-Regular", Consolas, monospace; line-height: 1.7; }
+.form-flow-connector { display: grid; place-items: center; color: #8798b2; }
+.form-help { color: var(--orange); font-size: 11px; line-height: 1.6; }
+.publish-bar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 17px 20px; }
+.publish-bar strong { font-size: 13px; }
+.publish-bar p, .publish-bar small { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.run-created-note { margin-bottom: 16px; padding: 13px 16px; color: #3e658b; background: #f1f6fd; font-size: 12px; }
+.run-detail-content { padding: 18px; border-top: 1px solid var(--border); }
+.detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.detail-grid > div { padding: 11px; border-radius: 7px; background: #f7f9fb; }
+.detail-grid dt { color: var(--muted); font-size: 10px; }
+.detail-grid dd { margin: 5px 0 0; color: #3f4f65; font-size: 12px; overflow-wrap: anywhere; }
+.execution-error { margin-top: 15px; padding: 12px 14px; border: 1px solid #f0c7cb; border-radius: 7px; background: #fff5f5; color: #9d3f48; }
+.execution-error strong { font-size: 12px; }
+.execution-error p { margin-top: 5px; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+.diagnosis-actions { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.diagnosis-actions > span { color: var(--muted); font-size: 11px; }
+.rule-diagnosis { margin-top: 16px; padding: 16px; border: 1px solid #e4dff0; border-radius: 8px; background: #fcfbff; }
+.diagnosis-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.diagnosis-columns h3 { font-size: 12px; }
+.diagnosis-columns ul, .diagnosis-columns ol { margin: 8px 0 0; padding-left: 20px; color: #665d73; font-size: 12px; line-height: 1.8; }
+.diagnosis-columns p { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.query-context { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.query-context > div { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.query-context > div > span:last-child { color: var(--muted); font-size: 11px; }
+.query-context label { width: 150px; flex-shrink: 0; }
+.integration-code-editor { min-height: 210px; border: 1px solid #e5eaf0; border-radius: 7px; }
+.query-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; }
+.query-actions > span { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.query-result-card { padding: 0; overflow: hidden; }
+.query-result-card > .result-tabs { padding: 0 16px; }
+.query-result-card > .empty-state, .query-result-card > .inline-alert { margin: 16px; }
+.query-result-meta { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.query-result-card .execution-error { margin: 16px; }
+.query-result-card .result-table-wrap { max-height: 480px; }
+.workspace-api-status button { margin-left: 5px; padding: 0; color: inherit; text-decoration: underline; }
+
+@media (max-width: 800px) {
+  .workflow-form-flow { grid-template-columns: 1fr; gap: 10px; }
+  .form-flow-connector { transform: rotate(90deg); }
+  .integration-form .three-columns, .detail-grid, .diagnosis-columns { grid-template-columns: 1fr; }
+  .query-context, .query-actions, .publish-bar { align-items: flex-start; flex-direction: column; }
+  .query-context label { width: 100%; }
+}

@@ -1,53 +1,49 @@
-import { useEffect, useState } from 'react'
 import type { PageId } from '../types'
-import { listWorkspaces } from '../api/client'
+import { useWorkspace } from '../workspace/useWorkspace'
 import { Icon } from './Icon'
 
 interface TopbarProps {
-  workspace: string
-  environment: string
-  onWorkspaceChange: (workspace: string) => void
-  onEnvironmentChange: (environment: string) => void
   onOpenMobile: () => void
   onNavigate: (page: PageId) => void
 }
 
-const fallbackWorkspaces = ['零售经营分析', '财务数据中心']
-
-export function Topbar({ workspace, environment, onWorkspaceChange, onEnvironmentChange, onOpenMobile, onNavigate }: TopbarProps) {
-  const [options, setOptions] = useState(fallbackWorkspaces)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let active = true
-    listWorkspaces()
-      .then((data) => {
-        if (!active) return
-        setOptions(data.map((item) => item.name))
-        setError('')
-        if (data.length > 0) onWorkspaceChange(data[0].name)
-      })
-      .catch(() => {
-        if (active) setError('后端不可用，显示演示数据')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => { active = false }
-  }, [onWorkspaceChange])
+export function Topbar({ onOpenMobile, onNavigate }: TopbarProps) {
+  const {
+    workspaces,
+    workspaceId,
+    environment,
+    loading,
+    error,
+    setWorkspaceId,
+    setEnvironment,
+    refresh,
+  } = useWorkspace()
 
   return (
     <header className="topbar">
       <div className="topbar-left">
         <button className="mobile-menu icon-button" aria-label="打开导航" onClick={onOpenMobile}><Icon name="menu" /></button>
-        <label className="workspace-select"><span>当前空间</span><select aria-label="切换工作空间" aria-busy={loading} value={workspace} onChange={(event) => onWorkspaceChange(event.target.value)}>
-          {loading && <option>加载中…</option>}
-          {!loading && options.map((name) => <option key={name}>{name}</option>)}
-          <option>全部工作空间</option>
+        <label className="workspace-select"><span>当前空间</span><select
+          aria-label="切换工作空间"
+          aria-busy={loading}
+          value={workspaceId ?? ''}
+          disabled={loading || workspaces.length === 0}
+          onChange={(event) => setWorkspaceId(Number(event.target.value))}
+        >
+          {loading && <option value="">加载中…</option>}
+          {!loading && workspaces.length === 0 && <option value="">无可用工作空间</option>}
+          {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
         </select></label>
-        <label className="environment-select"><span>环境</span><select aria-label="切换环境" value={environment} onChange={(event) => onEnvironmentChange(event.target.value)}><option>生产环境</option><option>开发环境</option><option>测试环境</option></select></label>
-        {error && <span className="workspace-api-status" role="alert">{error}</span>}
+        <label className="environment-select"><span>环境</span><select
+          aria-label="切换环境"
+          value={environment}
+          onChange={(event) => setEnvironment(event.target.value as typeof environment)}
+        >
+          <option value="production">生产环境</option>
+          <option value="development">开发环境</option>
+          <option value="test">测试环境</option>
+        </select></label>
+        {error && <span className="workspace-api-status" role="alert">工作空间加载失败：{error}<button onClick={() => { void refresh() }}>重试</button></span>}
       </div>
       <div className="topbar-right">
         <label className="global-search">
