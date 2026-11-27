@@ -1,15 +1,24 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.workspace import Environment
 
 
 class WorkflowNode(BaseModel):
     id: str = Field(min_length=1, max_length=80)
-    type: str = Field(min_length=1, max_length=50)
+    type: Literal["trino_sql", "quality_check"]
+    name: str = Field(default="", max_length=80)
     config: dict[str, object] = Field(default_factory=dict)
+    inputs: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list)
+    outputs: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def default_name_to_id(self) -> Self:
+        if not self.name:
+            self.name = self.id
+        return self
 
 
 class WorkflowEdge(BaseModel):

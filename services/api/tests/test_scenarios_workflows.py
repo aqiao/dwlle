@@ -50,14 +50,28 @@ def test_scenario_and_workflow_publish(client: TestClient) -> None:
         json={
             "definition": {
                 "nodes": [
-                    {"id": "source", "type": "mysql", "config": {"table": "orders"}},
-                    {"id": "transform", "type": "trino", "config": {"query": "select 1"}},
-                    {"id": "quality", "type": "quality", "config": {"rules": ["not_null"]}},
+                    {
+                        "id": "sql-1",
+                        "type": "trino_sql",
+                        "name": "转换订单",
+                        "config": {"sql": "SELECT 1 AS id", "output_asset_id": None},
+                        "inputs": [],
+                        "outputs": [],
+                    },
+                    {
+                        "id": "quality-1",
+                        "type": "quality_check",
+                        "name": "主键非空",
+                        "config": {
+                            "rule": "not_null",
+                            "dataset_asset_id": 1,
+                            "column": "id",
+                        },
+                        "inputs": [1],
+                        "outputs": [],
+                    },
                 ],
-                "edges": [
-                    {"source": "source", "target": "transform"},
-                    {"source": "transform", "target": "quality"},
-                ],
+                "edges": [{"source": "sql-1", "target": "quality-1"}],
             }
         },
     )
@@ -65,7 +79,7 @@ def test_scenario_and_workflow_publish(client: TestClient) -> None:
     version = publish_response.json()
     assert version["version"] == 1
     assert version["status"] == "published"
-    assert version["definition"]["nodes"][0]["id"] == "source"
+    assert version["definition"]["nodes"][0]["id"] == "sql-1"
     assert version["published_at"] is not None
 
     versions_response = client.get(
@@ -97,7 +111,15 @@ def test_workflow_rejects_cycle(client: TestClient) -> None:
         headers=auth_headers(),
         json={
             "definition": {
-                "nodes": [{"id": "a", "type": "trino"}, {"id": "b", "type": "quality"}],
+                "nodes": [
+                    {"id": "a", "type": "trino_sql", "config": {"sql": "SELECT 1"}},
+                    {
+                        "id": "b",
+                        "type": "quality_check",
+                        "config": {"rule": "not_null", "dataset_asset_id": 1, "column": "id"},
+                        "inputs": [1],
+                    },
+                ],
                 "edges": [
                     {"source": "a", "target": "b"},
                     {"source": "b", "target": "a"},

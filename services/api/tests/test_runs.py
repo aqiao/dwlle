@@ -23,7 +23,14 @@ def create_published_workflow(client: TestClient, tenant: str = "tenant-a") -> t
     publish_response = client.post(
         f"/api/v1/workflows/{workflow_id}/publish",
         headers=auth_headers(f"{tenant}-admin"),
-        json={"definition": {"nodes": [{"id": "source", "type": "postgresql"}], "edges": []}},
+        json={
+            "definition": {
+                "nodes": [
+                    {"id": "sql-1", "type": "trino_sql", "config": {"sql": "SELECT 1"}}
+                ],
+                "edges": [],
+            }
+        },
     )
     return workspace_id, workflow_id, publish_response.json()["id"]
 
@@ -35,10 +42,10 @@ def publish_next_version(client: TestClient, workflow_id: int) -> int:
         json={
             "definition": {
                 "nodes": [
-                    {"id": "source", "type": "postgresql"},
-                    {"id": "transform", "type": "trino"},
+                    {"id": "sql-1", "type": "trino_sql", "config": {"sql": "SELECT 1"}},
+                    {"id": "sql-2", "type": "trino_sql", "config": {"sql": "SELECT 2"}},
                 ],
-                "edges": [{"source": "source", "target": "transform"}],
+                "edges": [{"source": "sql-1", "target": "sql-2"}],
             }
         },
     )
