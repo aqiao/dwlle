@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal, cast
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.schemas.workflow import WorkflowNode
 
@@ -14,6 +14,8 @@ class ComponentValidationError(ValueError):
 
 
 class TrinoSqlConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     sql: str = Field(min_length=1, max_length=100_000)
     output_asset_id: int | None = Field(default=None, gt=0)
 
@@ -26,6 +28,8 @@ class TrinoSqlConfig(BaseModel):
 
 
 class QualityCheckConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     rule: Literal["not_null"]
     dataset_asset_id: int = Field(gt=0)
     column: str = Field(min_length=1, max_length=128)

@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +15,11 @@ class Settings(BaseSettings):
     oidc_audience: str = "dwlle-api"
     oidc_jwks_url: str | None = None
     oidc_algorithms: str = "RS256"
+    trino_base_url: str = ""
+    trino_user: str = "dwlle"
+    trino_catalog: str | None = None
+    trino_schema: str | None = None
+    trino_timeout_seconds: float = Field(default=30, gt=0, le=300)
 
     @property
     def oidc_algorithm_list(self) -> list[str]:
