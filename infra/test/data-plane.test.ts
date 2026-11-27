@@ -90,6 +90,17 @@ describe("data plane deployment inputs", () => {
     }
   });
 
+  test("Alpha live verification uses private forwarding without hardcoded credentials", () => {
+    const script = read("deploy/aws/verify-alpha-closure.sh");
+    expect(script).toContain("set -euo pipefail");
+    expect(script).toContain("AWS-StartPortForwardingSession");
+    expect(script).toContain("DS_ADMIN_PASSWORD");
+    expect(script).toContain("verify_live_closure.py");
+    expect(script).not.toContain("dolphinscheduler123");
+    expect(script).not.toContain("docker pull");
+    expect(script).not.toContain("pip install");
+  });
+
   test("artifact manifest contains pinned versions and SHA256 values", () => {
     const manifest = JSON.parse(read("versions.json")) as {
       artifacts: { version: string; sha256: string }[];

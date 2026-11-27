@@ -114,14 +114,19 @@ if [[ -z "${DS_API_TOKEN:-}" ]]; then
       --data-binary "$datasource_json" "$DS_BASE_URL/datasources")"
     DS_TRINO_DATASOURCE_ID="$(RESPONSE="$datasource_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); assert d.get("code")==0,d; print(d["data"]["id"])')"
   fi
-  DS_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
-  token_response="$(curl --silent --show-error --fail-with-body \
-    -X POST -H "sessionId: $ds_session" \
-    --data-urlencode userId=1 \
-    --data-urlencode 'expireTime=2099-12-31 23:59:59' \
-    --data-urlencode "token=$DS_API_TOKEN" "$DS_BASE_URL/access-tokens")"
-  RESPONSE="$token_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); assert d.get("code")==0,d'
-  unset token_response ds_session projects_response project_response
+  tokens_response="$(curl --silent --show-error --fail-with-body \
+    -H "sessionId: $ds_session" "$DS_BASE_URL/access-tokens")"
+  DS_API_TOKEN="$(RESPONSE="$tokens_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); data=d.get("data") or {}; items=data.get("list",[]); print(next((x["token"] for x in items if x.get("userId")==1 and x.get("token")),""))')"
+  if [[ -z "$DS_API_TOKEN" ]]; then
+    DS_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
+    token_response="$(curl --silent --show-error --fail-with-body \
+      -X POST -H "sessionId: $ds_session" \
+      --data-urlencode userId=1 \
+      --data-urlencode 'expireTime=2099-12-31 23:59:59' \
+      --data-urlencode "token=$DS_API_TOKEN" "$DS_BASE_URL/access-tokens")"
+    RESPONSE="$token_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); assert d.get("code")==0,d'
+  fi
+  unset token_response tokens_response ds_session projects_response project_response
   unset datasources_response datasource_response datasource_json
 fi
 : "${DS_PROJECT_CODE:?Set DS_PROJECT_CODE or allow bootstrap}" "${DS_TRINO_DATASOURCE_ID:?Set DS_TRINO_DATASOURCE_ID or allow bootstrap}"
