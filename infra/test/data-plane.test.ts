@@ -88,6 +88,8 @@ describe("data plane deployment inputs", () => {
     for (const server of ["api-server", "worker-server", "standalone-server"]) {
       expect(dockerfile).toContain(server);
     }
+    const manifest = read("deploy/aws/manifests/dolphinscheduler.yaml");
+    expect(manifest).toContain("type: Recreate");
   });
 
   test("Alpha live verification uses private forwarding without hardcoded credentials", () => {
