@@ -6,3 +6,4 @@ artifacts/*
 !artifacts/connector-iceberg-3.0.0.jar
 !artifacts/postgresql-jdbc-42.4.3.jar
 !artifacts/dolphinscheduler-3.4.3
+!artifacts/dolphinscheduler-datasource-trino-3.4.3-shade.jar

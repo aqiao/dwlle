@@ -6,6 +6,12 @@ RUN cd /opt && \
     mv apache-dolphinscheduler-3.4.3-bin dolphinscheduler && \
     rm apache-dolphinscheduler-3.4.3-bin.tar.gz
 
+COPY artifacts/dolphinscheduler-datasource-trino-3.4.3-shade.jar /tmp/dolphinscheduler-datasource-trino-3.4.3-shade.jar
+RUN for server in api-server worker-server standalone-server master-server; do \
+      cp /tmp/dolphinscheduler-datasource-trino-3.4.3-shade.jar "/opt/dolphinscheduler/$server/libs/"; \
+    done && \
+    rm /tmp/dolphinscheduler-datasource-trino-3.4.3-shade.jar
+
 ENV DOLPHINSCHEDULER_HOME=/opt/dolphinscheduler
 
 WORKDIR /opt/dolphinscheduler

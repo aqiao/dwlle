@@ -7,6 +7,13 @@
       "sha256": "9a4dc15cf68af58e05165cbf0b5de20fbeb8af0f5280cb43568ac9001aef9b4e"
     },
     {
+      "name": "dolphinscheduler-datasource-trino",
+      "version": "3.4.3",
+      "filename": "dolphinscheduler-datasource-trino-3.4.3-shade.jar",
+      "url": "https://repo1.maven.org/maven2/org/apache/dolphinscheduler/dolphinscheduler-datasource-trino/3.4.3/dolphinscheduler-datasource-trino-3.4.3-shade.jar",
+      "sha256": "fa2de1a8b2a65c60955d2df2a5cdda58f41ab3ff556483a7e957927e8c2cfcf0"
+    },
+    {
       "name": "dolphinscheduler",
       "version": "3.4.3",
       "url": "https://downloads.apache.org/dolphinscheduler/3.4.3/apache-dolphinscheduler-3.4.3-bin.tar.gz",
@@ -97,3 +104,4 @@
     }
   ]
 }
+

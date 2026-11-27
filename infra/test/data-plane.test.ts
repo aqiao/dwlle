@@ -80,6 +80,16 @@ describe("data plane deployment inputs", () => {
     expect(remote).toContain("rollout status deployment/keycloak");
   });
 
+  test("DolphinScheduler image includes the pinned Trino datasource plugin", () => {
+    const dockerfile = read("deploy/local/dolphinscheduler/Dockerfile");
+    expect(dockerfile).toContain(
+      "artifacts/dolphinscheduler-datasource-trino-3.4.3-shade.jar",
+    );
+    for (const server of ["api-server", "worker-server", "standalone-server"]) {
+      expect(dockerfile).toContain(server);
+    }
+  });
+
   test("artifact manifest contains pinned versions and SHA256 values", () => {
     const manifest = JSON.parse(read("versions.json")) as {
       artifacts: { version: string; sha256: string }[];
