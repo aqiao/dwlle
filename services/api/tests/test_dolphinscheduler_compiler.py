@@ -1,0 +1,76 @@
+import json
+
+import pytest
+
+from app.schemas.workflow import WorkflowDefinition
+from app.services.dolphinscheduler_compiler import DolphinSchedulerCompiler, WorkflowCompileError
+
+
+def test_compile_trino_and_quality_nodes_one_way() -> None:
+    definition = WorkflowDefinition.model_validate(
+        {
+            "nodes": [
+                {"id": "sql-1", "type": "trino_sql", "config": {"sql": "SELECT 1 AS id"}},
+                {
+                    "id": "quality-1",
+                    "type": "quality_check",
+                    "config": {"rule": "not_null", "dataset_asset_id": 7, "column": "id"},
+                },
+            ],
+            "edges": [{"source": "sql-1", "target": "quality-1"}],
+        }
+    )
+
+    compiled = DolphinSchedulerCompiler(12).compile(
+        workflow_id=3,
+        version=2,
+        definition=definition,
+        quality_table_resolver=lambda asset_id: f"iceberg.curated.asset_{asset_id}",
+    )
+
+    assert compiled.name == "dwlle-workflow-3-v2"
+    assert len(compiled.nodes) == 2
+    assert compiled.edges[0].source == "sql-1"
+    sql_params = json.loads(str(compiled.nodes[0].task_definition["taskParams"]))
+    quality_params = json.loads(str(compiled.nodes[1].task_definition["taskParams"]))
+    assert sql_params == {
+        "type": "TRINO",
+        "datasource": 12,
+        "sql": "SELECT 1 AS id",
+        "sqlType": "0",
+        "localParams": [],
+        "udfs": "",
+        "connParams": "",
+        "displayRows": 10,
+    }
+    assert quality_params["type"] == "TRINO"
+    assert '"id" IS NULL' in quality_params["sql"]
+    assert "FROM iceberg.curated.asset_7" in quality_params["sql"]
+    assert "not_null quality check failed" in quality_params["sql"]
+
+
+def test_compile_rejects_unsupported_node() -> None:
+    definition = WorkflowDefinition.model_validate(
+        {"nodes": [{"id": "legacy", "type": "postgresql", "config": {}}], "edges": []}
+    )
+
+    with pytest.raises(WorkflowCompileError, match="Unsupported workflow node type"):
+        DolphinSchedulerCompiler(12).compile(workflow_id=1, version=1, definition=definition)
+
+
+def test_quality_without_table_binding_is_explicit_error() -> None:
+    definition = WorkflowDefinition.model_validate(
+        {
+            "nodes": [
+                {
+                    "id": "quality",
+                    "type": "quality_check",
+                    "config": {"rule": "not_null", "dataset_asset_id": 7, "column": "id"},
+                }
+            ],
+            "edges": [],
+        }
+    )
+
+    with pytest.raises(WorkflowCompileError, match="table binding"):
+        DolphinSchedulerCompiler(12).compile(workflow_id=1, version=1, definition=definition)

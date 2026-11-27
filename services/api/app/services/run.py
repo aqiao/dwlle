@@ -2,14 +2,17 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.clients.dolphinscheduler import DolphinSchedulerError, DolphinSchedulerGateway
 from app.models.run import Run
 from app.models.workflow import Workflow, WorkflowVersion
 from app.models.workspace import Workspace
+from app.services.redaction import redact_evidence
 
 
 class RunService:
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, ds_client: DolphinSchedulerGateway | None = None) -> None:
         self.db = db
+        self.ds_client = ds_client
 
     def create(self, tenant_id: str, workflow_id: int) -> Run:
         workflow = self.db.get(Workflow, workflow_id)
@@ -32,6 +35,17 @@ class RunService:
                 detail="Published workflow version not found",
             )
 
+        if version.external_workflow_code is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Published workflow version has no DolphinScheduler mapping",
+            )
+        if self.ds_client is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="DolphinScheduler execution is not configured",
+            )
+
         run = Run(
             tenant_id=tenant_id,
             workspace_id=workflow.workspace_id,
@@ -41,6 +55,53 @@ class RunService:
             trigger_type="manual",
         )
         self.db.add(run)
+        self.db.commit()
+        try:
+            run.external_run_id = self.ds_client.start_workflow(version.external_workflow_code)
+        except DolphinSchedulerError as error:
+            run.status = "failed"
+            run.error_summary = "DolphinScheduler could not start the run"
+            self.db.commit()
+            raise HTTPException(
+                status_code=error.http_status, detail=error.public_message
+            ) from error
+        self.db.commit()
+        self.db.refresh(run)
+        return run
+
+    def sync(self, tenant_id: str, run_id: int) -> Run:
+        run = self.get(tenant_id, run_id)
+        if run.external_run_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Run has no DolphinScheduler instance ID",
+            )
+        if self.ds_client is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="DolphinScheduler execution is not configured",
+            )
+        version = self.db.get(WorkflowVersion, run.workflow_version_id)
+        if version is None or version.external_workflow_code is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Run has no DolphinScheduler workflow mapping",
+            )
+        try:
+            snapshot = self.ds_client.get_workflow_run(run.external_run_id)
+        except DolphinSchedulerError as error:
+            raise HTTPException(
+                status_code=error.http_status, detail=error.public_message
+            ) from error
+        if snapshot.external_workflow_code != version.external_workflow_code:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="DolphinScheduler instance does not match the published workflow version",
+            )
+        run.status = snapshot.status
+        run.started_at = snapshot.started_at
+        run.finished_at = snapshot.finished_at
+        run.error_summary = redact_evidence(snapshot.error_summary)
         self.db.commit()
         self.db.refresh(run)
         return run

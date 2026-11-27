@@ -3,10 +3,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.clients.dolphinscheduler import DolphinSchedulerGateway, get_dolphinscheduler_client
 from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
 from app.schemas.workflow import WorkflowCreate, WorkflowPublish, WorkflowRead, WorkflowVersionRead
+from app.services.dolphinscheduler_compiler import (
+    DolphinSchedulerCompiler,
+    get_dolphinscheduler_compiler,
+)
 from app.services.identity import AuditService, AuthorizationService
 from app.services.workflow import WorkflowService
 
@@ -63,9 +68,11 @@ def publish_workflow(
     payload: WorkflowPublish,
     actor: CurrentUser,
     db: Annotated[Session, Depends(get_db)],
+    ds_client: Annotated[DolphinSchedulerGateway, Depends(get_dolphinscheduler_client)],
+    compiler: Annotated[DolphinSchedulerCompiler, Depends(get_dolphinscheduler_compiler)],
 ) -> WorkflowVersionRead:
     workflow = AuthorizationService(db).require_workflow(actor, workflow_id, Role.DEVELOPER)
-    version = WorkflowService(db).publish(
+    version = WorkflowService(db, ds_client, compiler).publish(
         workflow.tenant_id, workflow_id, payload.definition
     )
     AuditService(db).record(

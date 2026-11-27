@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -45,6 +45,9 @@ class WorkflowVersion(Base):
     workflow_id: Mapped[int] = mapped_column(ForeignKey("workflows.id"), index=True)
     version: Mapped[int]
     definition: Mapped[dict[str, object]] = mapped_column(JSON)
+    external_workflow_code: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True, unique=True
+    )
     status: Mapped[str] = mapped_column(String(20), default="published")
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
