@@ -15,8 +15,8 @@ describe('application shell and prototype pages', () => {
 
     expect(screen.getByText('云栖集团')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '工作台' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: '无可用工作空间' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: '切换工作空间' })).toBeDisabled()
-    expect(screen.getByRole('option', { name: '无可用工作空间' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: '切换环境' })).toHaveValue('production')
   })
 

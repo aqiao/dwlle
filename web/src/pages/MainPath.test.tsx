@@ -51,7 +51,7 @@ const publishedVersion: WorkflowVersion = {
   version: 1,
   status: 'published',
   published_at: '2026-11-02T00:00:00',
-  external_workflow_code: 'ds-1001',
+  external_workflow_code: 1001,
   definition: {
     nodes: [
       { id: 'sql-1', type: 'trino_sql', name: 'Trino SQL 转换', config: { sql: 'SELECT 1 AS id', output_asset_id: null }, inputs: [], outputs: [] },

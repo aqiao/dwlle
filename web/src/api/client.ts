@@ -127,7 +127,7 @@ export interface WorkflowVersion {
   definition: WorkflowDefinition
   status: 'draft' | 'published' | 'archived'
   published_at: string
-  external_workflow_code?: string | null
+  external_workflow_code?: number | null
 }
 
 export interface Run {
@@ -162,7 +162,7 @@ export interface QueryColumn {
 
 export interface QueryResult {
   query_id: string
-  status: RunStatus
+  status: 'succeeded' | 'failed'
   columns: QueryColumn[]
   rows: unknown[][]
   row_count: number
