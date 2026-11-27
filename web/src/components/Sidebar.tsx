@@ -21,7 +21,7 @@ const navigation: { label: string; items: { id: PageId; label: string; icon: Ico
       { id: 'dashboard', label: '工作台', icon: 'dashboard' },
       { id: 'scenarios', label: '业务场景', icon: 'workflow' },
       { id: 'workflows', label: '工作流', icon: 'workflow' },
-      { id: 'runs', label: '运行中心', icon: 'runs', badge: '3' },
+      { id: 'runs', label: '运行中心', icon: 'runs' },
       { id: 'sql', label: 'SQL 工作台', icon: 'sql' },
     ],
   },

@@ -17,11 +17,12 @@ import { SqlWorkspace } from './pages/SqlWorkspace'
 import { Assets } from './pages/Assets'
 import { DataSources } from './pages/DataSources'
 import { Integrations } from './pages/Integrations'
+import { WorkspaceProvider } from './workspace/WorkspaceContext'
 
 function AuthenticatedApp() {
   const { user, logout } = useAuth()
   const [page, setPage] = useState<PageId>('dashboard')
-  const [workflowId, setWorkflowId] = useState('p-001')
+  const [workflowId, setWorkflowId] = useState('')
   const [toast, setToast] = useState('')
 
   const notify = (message: string) => {
@@ -29,8 +30,8 @@ function AuthenticatedApp() {
     window.setTimeout(() => setToast(''), 3200)
   }
 
-  const openWorkflow = (id: string) => {
-    setWorkflowId(id)
+  const openWorkflow = (id: string | number) => {
+    setWorkflowId(String(id))
     setPage('editor')
   }
 
@@ -64,7 +65,7 @@ function AuthenticatedApp() {
       content = <SqlWorkspace onNotify={notify} />
       break
     case 'assets':
-      content = <Assets />
+      content = <Assets onNotify={notify} />
       break
     case 'sources':
       content = <DataSources onNotify={notify} />
@@ -79,9 +80,11 @@ function AuthenticatedApp() {
   if (!user) return null
   return (
     <>
-      <AppShell activePage={page} onNavigate={setPage} user={user} onLogout={() => { void logout() }}>
-        {content}
-      </AppShell>
+      <WorkspaceProvider>
+        <AppShell activePage={page} onNavigate={setPage} user={user} onLogout={() => { void logout() }}>
+          {content}
+        </AppShell>
+      </WorkspaceProvider>
       {toast && <div className="toast" role="status"><span><Icon name="check" size={16} /></span>{toast}<button aria-label="关闭提示" onClick={() => setToast('')}><Icon name="close" size={15} /></button></div>}
     </>
   )

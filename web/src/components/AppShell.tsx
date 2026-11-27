@@ -14,8 +14,6 @@ interface AppShellProps {
 
 export function AppShell({ activePage, onNavigate, user, onLogout, children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [workspace, setWorkspace] = useState('零售经营分析')
-  const [environment, setEnvironment] = useState('生产环境')
 
   const navigate = (page: PageId) => {
     onNavigate(page)
@@ -27,14 +25,7 @@ export function AppShell({ activePage, onNavigate, user, onLogout, children }: A
       {mobileOpen && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
       <Sidebar activePage={activePage} mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} onNavigate={navigate} user={user} onLogout={onLogout} />
       <div className="main-frame">
-        <Topbar
-          workspace={workspace}
-          environment={environment}
-          onWorkspaceChange={setWorkspace}
-          onEnvironmentChange={setEnvironment}
-          onOpenMobile={() => setMobileOpen(true)}
-          onNavigate={navigate}
-        />
+        <Topbar onOpenMobile={() => setMobileOpen(true)} onNavigate={navigate} />
         <main className="main-content">{children}</main>
       </div>
     </div>

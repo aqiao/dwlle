@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
 import type { Status } from '../types'
 import { Icon, type IconName } from './Icon'
 
@@ -35,8 +35,8 @@ export function StatusBadge({ status, label }: { status: Status; label?: string 
   )
 }
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <section className={`card ${className}`}>{children}</section>
+export function Card({ children, className = '', ...props }: HTMLAttributes<HTMLElement>) {
+  return <section className={`card ${className}`} {...props}>{children}</section>
 }
 
 export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: string; actions?: ReactNode }) {
