@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.data_assets import router as data_assets_router
 from app.api.v1.runs import router as runs_router
 from app.api.v1.scenarios import router as scenarios_router
 from app.api.v1.workflows import router as workflows_router
@@ -34,6 +35,7 @@ def create_app(run_migrations: bool = True) -> FastAPI:
     )
     app.include_router(auth_router, prefix=settings.api_v1_prefix)
     app.include_router(workspaces_router, prefix=settings.api_v1_prefix)
+    app.include_router(data_assets_router, prefix=settings.api_v1_prefix)
     app.include_router(scenarios_router, prefix=settings.api_v1_prefix)
     app.include_router(workflows_router, prefix=settings.api_v1_prefix)
     app.include_router(runs_router, prefix=settings.api_v1_prefix)

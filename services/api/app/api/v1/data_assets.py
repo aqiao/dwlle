@@ -1,0 +1,108 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.dependencies import CurrentUser
+from app.models.data_asset import DataAsset
+from app.models.identity import Role, User
+from app.schemas.data_asset import (
+    DataAssetBindingRead,
+    DataAssetBindingUpsert,
+    DataAssetCreate,
+    DataAssetRead,
+)
+from app.schemas.workspace import Environment
+from app.services.data_asset import DataAssetService
+from app.services.identity import AuditService, AuthorizationService
+
+router = APIRouter(prefix="/dataassets", tags=["dataassets"])
+
+
+def _authorized_asset(
+    db: Session, actor: User, asset_id: int, minimum_role: Role
+) -> DataAsset:
+    asset = DataAssetService(db).get(asset_id)
+    AuthorizationService(db).require_workspace(actor, asset.workspace_id, minimum_role)
+    return asset
+
+
+@router.post("", response_model=DataAssetRead, status_code=status.HTTP_201_CREATED)
+def create_data_asset(
+    payload: DataAssetCreate,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> DataAssetRead:
+    workspace = AuthorizationService(db).require_workspace(
+        actor, payload.workspace_id, Role.DEVELOPER
+    )
+    asset = DataAssetService(db).create(workspace.tenant_id, payload)
+    AuditService(db).record(
+        actor,
+        "data_asset.create",
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.id,
+        resource_type="data_asset",
+        resource_id=asset.id,
+    )
+    return DataAssetRead.model_validate(asset)
+
+
+@router.get("", response_model=list[DataAssetRead])
+def list_data_assets(
+    workspace_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> list[DataAssetRead]:
+    workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.VIEWER)
+    return [
+        DataAssetRead.model_validate(asset)
+        for asset in DataAssetService(db).list_assets(workspace.tenant_id, workspace_id)
+    ]
+
+
+@router.get("/{asset_id}", response_model=DataAssetRead)
+def get_data_asset(
+    asset_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> DataAssetRead:
+    asset = _authorized_asset(db, actor, asset_id, Role.VIEWER)
+    return DataAssetRead.model_validate(asset)
+
+
+@router.put("/{asset_id}/bindings/{environment}", response_model=DataAssetBindingRead)
+def put_data_asset_binding(
+    asset_id: int,
+    environment: Environment,
+    payload: DataAssetBindingUpsert,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> DataAssetBindingRead:
+    asset = _authorized_asset(db, actor, asset_id, Role.DEVELOPER)
+    binding = DataAssetService(db).upsert_binding(
+        asset.tenant_id, asset.id, environment, payload
+    )
+    AuditService(db).record(
+        actor,
+        "data_asset.binding.upsert",
+        tenant_id=asset.tenant_id,
+        workspace_id=asset.workspace_id,
+        resource_type="data_asset_binding",
+        resource_id=binding.id,
+    )
+    return DataAssetBindingRead.model_validate(binding)
+
+
+@router.get("/{asset_id}/bindings", response_model=list[DataAssetBindingRead])
+def list_data_asset_bindings(
+    asset_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> list[DataAssetBindingRead]:
+    asset = _authorized_asset(db, actor, asset_id, Role.VIEWER)
+    return [
+        DataAssetBindingRead.model_validate(binding)
+        for binding in DataAssetService(db).list_bindings(asset.tenant_id, asset.id)
+    ]
