@@ -109,6 +109,15 @@
       "filename": "eclipse-temurin-8u462-b08-jre.tar",
       "sha256": "22a042b8b151882640ea99952184e2629a0c95315cb033bd96068bdc8de1ee1a"
     }
+  ],
+  "models": [
+    {
+      "name": "claude-sonnet-5-5",
+      "provider": "amazon-bedrock",
+      "version": "anthropic.claude-sonnet-5-5",
+      "model_id": "anthropic.claude-sonnet-5-5",
+      "scope": "global"
+    }
   ]
 }
 

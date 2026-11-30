@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.clients.bedrock import get_model_provider
 from app.clients.dolphinscheduler import (
     DSRunSnapshot,
     DSTaskLog,
@@ -149,5 +150,6 @@ def client(
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_dolphinscheduler_client] = lambda: ds_client
     app.dependency_overrides[get_dolphinscheduler_compiler] = lambda: DolphinSchedulerCompiler(1)
+    app.dependency_overrides[get_model_provider] = lambda: None
     with TestClient(app) as test_client:
         yield test_client

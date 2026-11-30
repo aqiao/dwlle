@@ -16,6 +16,7 @@ from app.services.model import (
     ModelResponseError,
     ModelUnavailableError,
 )
+from app.services.redaction import redact_text
 from tests.conftest import FakeDolphinScheduler, auth_headers
 from tests.test_runs import create_published_workflow, publish_next_version
 
@@ -140,6 +141,44 @@ def test_model_diagnosis_uses_redacted_bounded_context_and_evidence(
     assert "[REDACTED]" in serialized
 
 
+def test_diagnosis_context_includes_recent_run_metadata(
+    client: TestClient, ds_client: FakeDolphinScheduler
+) -> None:
+    _, workflow_id, _ = create_published_workflow(client)
+    previous_run = client.post(
+        f"/api/v1/workflows/{workflow_id}/runs", headers=auth_headers()
+    ).json()
+    current_run = client.post(
+        f"/api/v1/workflows/{workflow_id}/runs", headers=auth_headers()
+    ).json()
+    ds_client.snapshots[str(current_run["id"])] = DSRunSnapshot(
+        external_run_id=str(current_run["id"]),
+        external_workflow_code=1001,
+        status="failed",
+        started_at=None,
+        finished_at=None,
+        error_summary="Trino SQL syntax error",
+    )
+    synced = client.post(
+        f"/api/v1/runs/{current_run['id']}/sync", headers=auth_headers()
+    )
+    assert synced.status_code == 200
+    provider = FakeModelProvider(
+        model_response(f"run:{current_run['id']}:error_summary")
+    )
+    client.app.dependency_overrides[get_model_provider] = lambda: provider
+
+    response = client.get(
+        f"/api/v1/runs/{current_run['id']}/diagnosis", headers=auth_headers()
+    )
+
+    assert response.status_code == 200
+    recent_runs = provider.contexts[0].recent_runs
+    assert [item["id"] for item in recent_runs] == [previous_run["id"]]
+    assert recent_runs[0]["status"] == "queued"
+    assert recent_runs[0]["trigger_type"] == "manual"
+
+
 @pytest.mark.parametrize(
     "provider_response",
     [
@@ -206,6 +245,23 @@ def test_feedback_is_persistent_per_user_and_tenant_isolated(
     assert updated.json()["helpful"] is False
     assert other_tenant.status_code == 403
     assert db_session.query(DiagnosisFeedback).count() == 1
+
+
+def test_redaction_removes_quoted_cloud_and_private_key_secrets() -> None:
+    raw = (
+        'password="do not return" aws_secret_access_key="also do not return" '
+        "Authorization: Basic do-not-return\n"
+        "-----BEGIN PRIVATE KEY-----\ndo-not-return\n-----END PRIVATE KEY-----"
+    )
+
+    redacted = redact_text(raw)
+
+    assert "do-not-return" not in redacted
+    assert "do not return" not in redacted
+    assert 'password="[REDACTED]"' in redacted
+    assert 'aws_secret_access_key="[REDACTED]"' in redacted
+    assert "Authorization: [REDACTED]" in redacted
+    assert "[REDACTED PRIVATE KEY]" in redacted
 
 
 def test_bedrock_converse_contract_uses_fixed_model_and_no_tools() -> None:

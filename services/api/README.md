@@ -1,6 +1,6 @@
 # dwlle Control Plane API
 
-FastAPI 控制平面基础工程，默认使用 PostgreSQL 持久化。当前提供 OIDC/JWT 认证、Workspace 级 RBAC、关键写操作审计，以及 Workspace、Scenario、Workflow、不可变 WorkflowVersion 和 Run API。发布版本可单向编译到 DolphinScheduler 3.4.3，手动运行可同步状态，失败运行提供不调用模型的规则诊断；MCP 尚未接入。
+FastAPI 控制平面基础工程，默认使用 PostgreSQL 持久化。当前提供 OIDC/JWT 认证、Workspace 级 RBAC、关键写操作审计，以及 Workspace、Scenario、Workflow、不可变 WorkflowVersion 和 Run API。发布版本可单向编译到 DolphinScheduler 3.4.3，手动运行可同步状态，Viewer 可读取受控脱敏日志、失败诊断并提交自己的反馈。诊断默认使用确定性规则，也可通过环境配置启用 Amazon Bedrock；MCP 尚未接入。
 
 ## 启动
 
@@ -47,6 +47,21 @@ API 通过以下环境变量配置：
 
 未配置、连接失败、超时、认证失败或 DS 业务错误都会返回明确错误，不会生成本地伪造的成功运行。`quality_check` 目前仅支持 `not_null`，编译时必须能从当前 Workflow Environment 的 DataAssetBinding 得到经过校验的物理表名。
 
+`GET /api/v1/runs/{id}/logs?limit=100` 由服务端 DS client 获取任务日志，返回最多 100 条、每条最多 4000 字符的脱敏内容。浏览器不会收到 DS 地址或 Token，也不直接访问 DS。
+
+## AI 诊断配置
+
+诊断默认使用规则摘要，不调用模型。启用 Bedrock 时通过工作负载身份授权目标模型，不配置长期访问密钥：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `DWLLE_MODEL_PROVIDER` | `rule` | `rule` 表示仅用规则；`bedrock` 启用 Amazon Bedrock |
+| `DWLLE_BEDROCK_REGION` | 空 | Bedrock Runtime 所在 Global Region，启用时必须配置 |
+| `DWLLE_BEDROCK_MODEL_ID` | `anthropic.claude-sonnet-5-5` | 固定模型 ID，不使用浮动别名 |
+| `DWLLE_BEDROCK_TIMEOUT_SECONDS` | `15` | 模型连接和读取超时，允许 1～60 秒 |
+
+发送模型前会收集并脱敏失败日志、最近运行、执行的 WorkflowVersion 和最近版本变更。模型没有工具或写权限，只返回摘要、最多三个带证据引用的根因候选和人工建议。模型不可用、响应无效或引用未知证据时自动保留规则摘要，不自动修改 Workflow、重启、扩容或执行 SQL 修复。中国区可用性不在当前实现声明范围内。
+
 ## Trino 查询配置
 
 交互查询通过 `POST /api/v1/queries` 执行，仅允许单条 SELECT/WITH；写操作、多语句和 CTAS 会被拒绝。服务端限制执行超时和实际返回行数，查询历史保存在当前应用进程内。
@@ -76,7 +91,7 @@ uv run python scripts/provision_admin.py \
 
 Admin 可通过 `/api/v1/workspaces/{id}/members` 为已经至少认证一次的用户授予 `Admin`、`Developer` 或 `Viewer`。角色语义：
 
-- `Viewer`：读取 Workspace、Scenario、Workflow 和 Run。
+- `Viewer`：读取 Workspace、Scenario、Workflow、Run、脱敏日志和诊断，并可提交或修改自己的诊断反馈。
 - `Developer`：包含 Viewer 权限，并可创建 Scenario/Workflow、发布版本和手动运行。
 - `Admin`：包含 Developer 权限，并可管理 Workspace 成员；Tenant Admin 还可创建 Workspace。
 
@@ -126,4 +141,6 @@ uv run pytest
 - `GET /api/v1/runs?workspace_id=1&workflow_id=1`
 - `GET /api/v1/runs/{id}`
 - `POST /api/v1/runs/{id}/sync`
+- `GET /api/v1/runs/{id}/logs?limit=100`
 - `GET /api/v1/runs/{id}/diagnosis`
+- `PUT /api/v1/runs/{id}/diagnosis/feedback`

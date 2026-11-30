@@ -1,18 +1,36 @@
 import re
 
+_SECRET_KEY = (
+    r"(?:password|passwd|pwd|token|secret|secret[_-]?key|"
+    r"(?:aws[_-]?)?secret[_-]?access[_-]?key|"
+    r"(?:aws[_-]?)?access[_-]?key(?:[_-]?id)?|api[_-]?key)"
+)
+_QUOTED_SECRET_PATTERN = re.compile(
+    rf"(?i)([\"']?\b{_SECRET_KEY}\b[\"']?\s*[:=]\s*)([\"'])([^\r\n]*?)\2"
+)
 _SECRET_PATTERN = re.compile(
-    r"(?i)([\"']?\b(?:password|passwd|pwd|token|secret|access[_-]?key|api[_-]?key)"
-    r"\b[\"']?\s*[:=]\s*[\"']?)([^\s,;&\"']+)"
+    rf"(?i)([\"']?\b{_SECRET_KEY}\b[\"']?\s*[:=]\s*)([^\s,;&\"']+)"
 )
 _BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
+_AUTHORIZATION_PATTERN = re.compile(
+    r"(?i)(\bAuthorization\s*:\s*)(?:Basic|Digest|Token)\s+[^\s,;&]+"
+)
 _URL_CREDENTIAL_PATTERN = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^@/\s]+(@)")
 _AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
+_PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----.*?"
+    r"-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+    re.DOTALL,
+)
 
 
 def redact_text(value: str, max_length: int = 4000) -> str:
-    redacted = _URL_CREDENTIAL_PATTERN.sub(r"\1[REDACTED]\2", value)
+    redacted = _PRIVATE_KEY_PATTERN.sub("[REDACTED PRIVATE KEY]", value)
+    redacted = _URL_CREDENTIAL_PATTERN.sub(r"\1[REDACTED]\2", redacted)
+    redacted = _AUTHORIZATION_PATTERN.sub(r"\1[REDACTED]", redacted)
     redacted = _BEARER_PATTERN.sub("Bearer [REDACTED]", redacted)
     redacted = _AWS_ACCESS_KEY_PATTERN.sub("[REDACTED]", redacted)
+    redacted = _QUOTED_SECRET_PATTERN.sub(r"\1\2[REDACTED]\2", redacted)
     redacted = _SECRET_PATTERN.sub(r"\1[REDACTED]", redacted)
     return redacted.strip()[:max_length]
 
