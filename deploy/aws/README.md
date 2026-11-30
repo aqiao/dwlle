@@ -56,7 +56,7 @@ DS_ADMIN_PASSWORD='<内部 DS 管理员密码>' AWS_PROFILE=global_admin \
   deploy/aws/verify-alpha-closure.sh dev-global --republish
 ```
 
-脚本仅通过 SSM 建立 Keycloak、DS 和 Trino 私网转发，在本地通道内完成 DS 项目、Trino 数据源和 API Token 初始化，不会把管理密码或 Token 写入 SSM 命令历史。已初始化环境也可直接提供 `DS_API_TOKEN`、`DS_PROJECT_CODE` 和 `DS_TRINO_DATASOURCE_ID`，跳过管理员登录。随后脚本获取真实 OIDC Token，启动临时 FastAPI，验证 DataAsset 绑定、Workflow 单向编译发布、手动运行与状态同步，以及真实 Trino 结果和行数限制。重复执行会复用固定业务键和已有定义；`--republish` 仅用于候选代码需要发布新版本的验收。
+脚本仅通过 SSM 建立 Keycloak、DS 和 Trino 私网转发，在本地通道内完成 DS 项目、Trino 数据源和 API Token 初始化，不会把管理密码或 Token 写入 SSM 命令历史。已初始化环境也可直接提供 `DS_API_TOKEN`、`DS_PROJECT_CODE` 和 `DS_TRINO_DATASOURCE_ID`，跳过管理员登录。随后脚本获取真实 OIDC Token，启动临时 FastAPI，验证 DataAsset 绑定、Workflow 单向编译发布、手动运行与状态同步，以及真实 Trino 结果和行数限制。重复执行会复用固定业务键、已有定义和 `artifacts/keycloak-verify/alpha-live.db` 中的版本映射；`--republish` 仅用于候选代码需要发布新版本的验收。
 
 EKS Pod Identity 为 Polaris 提供服务身份，独立的 `IcebergStorageRole` 持有数据桶读写权限并信任该服务身份。Polaris 通过 STS `AssumeRole` 向 SeaTunnel 和 Trino 下发短期 S3 凭据，组件不使用静态 AWS 密钥。bastion 通过 `dwlle-deployers` 组和命名空间 Role 部署，不具有集群管理员权限。
 

@@ -17,9 +17,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!getAccessToken()) return
         const currentUser = await getCurrentUser()
         if (active) setUser(currentUser)
-      } catch {
+      } catch (cause) {
         clearTokens()
-        if (active) setError('登录已失效，请重新通过 OIDC 登录')
+        if (active) {
+          setError(cause instanceof Error && cause.message ? cause.message : '登录已失效，请重新通过 OIDC 登录')
+        }
       } finally {
         if (active) setLoading(false)
       }

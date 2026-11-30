@@ -69,10 +69,11 @@ class LiveVerification:
             },
         )
 
-    def get_or_create_workflow(self, workspace_id: int) -> dict[str, object]:
+    def get_or_create_workflow(self, workspace_id: int, failing: bool = False) -> dict[str, object]:
+        workflow_key = "events-quality-failure" if failing else "events-quality"
         workflows = self.request("GET", f"/workflows?workspace_id={workspace_id}")
         existing = next(
-            (item for item in workflows if item["workflow_key"] == "events-quality"), None
+            (item for item in workflows if item["workflow_key"] == workflow_key), None
         )
         if existing is not None:
             return existing
@@ -81,19 +82,24 @@ class LiveVerification:
             "/workflows",
             {
                 "workspace_id": workspace_id,
-                "workflow_key": "events-quality",
-                "name": "Events Quality Verification",
+                "workflow_key": workflow_key,
+                "name": "Events Failure Verification" if failing else "Events Quality Verification",
                 "description": "Minimum Alpha live closure",
                 "environment": "development",
             },
         )
 
     def ensure_published(
-        self, workflow_id: int, asset_id: int, republish: bool
+        self, workflow_id: int, asset_id: int, republish: bool, failing: bool = False
     ) -> dict[str, object]:
         versions = self.request("GET", f"/workflows/{workflow_id}/versions")
         if versions and not republish:
             return versions[0]
+        sql = (
+            "SELECT * FROM polaris.demo.table_that_does_not_exist"
+            if failing
+            else "SELECT id, event_type, user_id FROM polaris.demo.events"
+        )
         return self.request(
             "POST",
             f"/workflows/{workflow_id}/publish",
@@ -103,9 +109,9 @@ class LiveVerification:
                         {
                             "id": "sql-1",
                             "type": "trino_sql",
-                            "name": "Read demo events",
+                            "name": "Trigger failure" if failing else "Read demo events",
                             "config": {
-                                "sql": "SELECT id, event_type, user_id FROM polaris.demo.events",
+                                "sql": sql,
                                 "output_asset_id": asset_id,
                             },
                             "inputs": [],
@@ -129,7 +135,9 @@ class LiveVerification:
             },
         )
 
-    def verify_run(self, workspace_id: int, workflow_id: int) -> dict[str, object]:
+    def verify_run(
+        self, workspace_id: int, workflow_id: int, expected_status: str = "succeeded"
+    ) -> dict[str, object]:
         runs = self.request(
             "GET", f"/runs?workspace_id={workspace_id}&workflow_id={workflow_id}"
         )
@@ -139,10 +147,17 @@ class LiveVerification:
             if run["status"] in {"succeeded", "failed", "cancelled"}:
                 break
             time.sleep(2)
-        if run["status"] != "succeeded":
+        if run["status"] != expected_status:
             diagnosis = self.request("GET", f"/runs/{run['id']}/diagnosis")
             raise RuntimeError(f"Live DS run failed: {run}; diagnosis: {diagnosis}")
         return run
+
+    def verify_failed_run(self, workspace_id: int, workflow_id: int) -> dict[str, object]:
+        run = self.verify_run(workspace_id, workflow_id, expected_status="failed")
+        diagnosis = self.request("GET", f"/runs/{run['id']}/diagnosis")
+        if diagnosis["source"] != "rule" or not diagnosis["evidence"]:
+            raise RuntimeError(f"Rule diagnosis is missing evidence: {diagnosis}")
+        return diagnosis
 
     def verify_queries(self, workspace_id: int) -> dict[str, object]:
         result = self.request(
@@ -155,7 +170,7 @@ class LiveVerification:
                 "max_rows": 100,
             },
         )
-        if result["status"] != "succeeded" or result["rows"] != [[1, "page_view", "101"]]:
+        if result["status"] != "succeeded" or result["rows"] != [[1, "page_view", 101]]:
             raise RuntimeError(f"Unexpected live Trino result: {result}")
         limited = self.request(
             "POST",
@@ -188,6 +203,11 @@ class LiveVerification:
         workflow = self.get_or_create_workflow(workspace["id"])
         version = self.ensure_published(workflow["id"], dataset["id"], republish)
         run = self.verify_run(workspace["id"], workflow["id"])
+        failure_workflow = self.get_or_create_workflow(workspace["id"], failing=True)
+        self.ensure_published(
+            failure_workflow["id"], dataset["id"], republish, failing=True
+        )
+        diagnosis = self.verify_failed_run(workspace["id"], failure_workflow["id"])
         query = self.verify_queries(workspace["id"])
         return {
             "workspace_id": workspace["id"],
@@ -197,6 +217,9 @@ class LiveVerification:
             "external_workflow_code": version["external_workflow_code"],
             "run_id": run["id"],
             "run_status": run["status"],
+            "failure_workflow_id": failure_workflow["id"],
+            "diagnosis_summary": diagnosis["summary"],
+            "diagnosis_source": diagnosis["source"],
             "query_id": query["query_id"],
             "query_rows": query["rows"],
         }

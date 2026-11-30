@@ -18,9 +18,13 @@ DATABASE_PATH="$WORK_DIR/alpha-live.db"
 REMOTE_FORWARD_COMMAND_IDS=()
 LOCAL_FORWARD_PIDS=()
 API_PID=""
+WEB_PID=""
 mkdir -p "$WORK_DIR"
 
 cleanup() {
+  if [[ -n "$WEB_PID" ]]; then
+    kill "$WEB_PID" >/dev/null 2>&1 || true
+  fi
   if [[ -n "$API_PID" ]]; then
     kill "$API_PID" >/dev/null 2>&1 || true
     wait "$API_PID" >/dev/null 2>&1 || true
@@ -31,7 +35,7 @@ cleanup() {
   for command_id in "${REMOTE_FORWARD_COMMAND_IDS[@]:-}"; do
     aws ssm cancel-command --command-id "$command_id" >/dev/null 2>&1 || true
   done
-  rm -f "$DATABASE_PATH" "$WORK_DIR"/alpha-live-*.json \
+  rm -f "$WORK_DIR"/alpha-live-*.json \
     "$WORK_DIR"/alpha-live-*.html "$WORK_DIR"/alpha-live-*.txt \
     "$WORK_DIR"/alpha-live-*.log "$WORK_DIR"/alpha-live-cookies.txt
 }
@@ -187,6 +191,20 @@ for _ in {1..45}; do
   sleep 1
 done
 
+if [[ "${KEEP_ALIVE:-0}" == "1" ]]; then
+  (
+    cd "$ROOT_DIR/web"
+    exec env VITE_OIDC_ISSUER="$ISSUER" npm run dev -- --host 127.0.0.1 --port 5173
+  ) >"$WORK_DIR/alpha-live-web.log" 2>&1 &
+  WEB_PID=$!
+  for _ in {1..45}; do
+    if curl --silent --fail "http://127.0.0.1:5173" >/dev/null; then
+      break
+    fi
+    sleep 1
+  done
+fi
+
 verification_args=(--base-url "http://127.0.0.1:$LOCAL_API_PORT" --token "$access_token")
 if [[ "$REPUBLISH" == "--republish" ]]; then
   verification_args+=(--republish)
@@ -196,3 +214,7 @@ fi
   uv run python scripts/verify_live_closure.py "${verification_args[@]}"
 )
 echo "[dwlle] Minimum Alpha live closure verification passed"
+if [[ "${KEEP_ALIVE:-0}" == "1" ]]; then
+  echo "[dwlle] Demo is available at http://127.0.0.1:5173 until this process is stopped"
+  wait "$WEB_PID"
+fi
