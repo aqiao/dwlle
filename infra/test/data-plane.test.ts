@@ -85,6 +85,7 @@ describe("data plane deployment inputs", () => {
     expect(dockerfile).toContain(
       "artifacts/dolphinscheduler-datasource-trino-3.4.3-shade.jar",
     );
+    expect(dockerfile).toContain("artifacts/dolphinscheduler-task-sql-3.4.3-shade.jar");
     for (const server of ["api-server", "worker-server", "standalone-server"]) {
       expect(dockerfile).toContain(server);
     }

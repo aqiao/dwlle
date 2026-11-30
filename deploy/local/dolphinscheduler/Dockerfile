@@ -7,10 +7,13 @@ RUN cd /opt && \
     rm apache-dolphinscheduler-3.4.3-bin.tar.gz
 
 COPY artifacts/dolphinscheduler-datasource-trino-3.4.3-shade.jar /tmp/dolphinscheduler-datasource-trino-3.4.3-shade.jar
+COPY artifacts/dolphinscheduler-task-sql-3.4.3-shade.jar /tmp/dolphinscheduler-task-sql-3.4.3-shade.jar
 RUN for server in api-server worker-server standalone-server master-server; do \
       cp /tmp/dolphinscheduler-datasource-trino-3.4.3-shade.jar "/opt/dolphinscheduler/$server/libs/"; \
+      cp /tmp/dolphinscheduler-task-sql-3.4.3-shade.jar "/opt/dolphinscheduler/$server/libs/"; \
     done && \
-    rm /tmp/dolphinscheduler-datasource-trino-3.4.3-shade.jar
+    rm /tmp/dolphinscheduler-datasource-trino-3.4.3-shade.jar \
+       /tmp/dolphinscheduler-task-sql-3.4.3-shade.jar
 
 ENV DOLPHINSCHEDULER_HOME=/opt/dolphinscheduler
 

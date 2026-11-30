@@ -95,7 +95,7 @@ if [[ -z "${DS_API_TOKEN:-}" ]]; then
   unset login_response DS_ADMIN_PASSWORD
   projects_response="$(curl --silent --show-error --fail-with-body \
     -H "sessionId: $ds_session" "$DS_BASE_URL/projects?pageNo=1&pageSize=20&searchVal=")"
-  DS_PROJECT_CODE="$(RESPONSE="$projects_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); items=(d.get("data") or {}).get("list",[]); print(next((str(x["code"]) for x in items if x.get("name")=="dwlle"),""))')"
+  DS_PROJECT_CODE="$(RESPONSE="$projects_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); items=(d.get("data") or {}).get("totalList",[]); print(next((str(x["code"]) for x in items if x.get("name")=="dwlle"),""))')"
   if [[ -z "$DS_PROJECT_CODE" ]]; then
     project_response="$(curl --silent --show-error --fail-with-body \
       -X POST -H "sessionId: $ds_session" \
@@ -105,9 +105,9 @@ if [[ -z "${DS_API_TOKEN:-}" ]]; then
   fi
   datasources_response="$(curl --silent --show-error --fail-with-body \
     -H "sessionId: $ds_session" "$DS_BASE_URL/datasources?pageNo=1&pageSize=20&searchVal=")"
-  DS_TRINO_DATASOURCE_ID="$(RESPONSE="$datasources_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); items=(d.get("data") or {}).get("list",[]); print(next((str(x["id"]) for x in items if x.get("name")=="dwlle-trino"),""))')"
+  DS_TRINO_DATASOURCE_ID="$(RESPONSE="$datasources_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); items=(d.get("data") or {}).get("totalList",[]); print(next((str(x["id"]) for x in items if x.get("name")=="dwlle-trino"),""))')"
   if [[ -z "$DS_TRINO_DATASOURCE_ID" ]]; then
-    datasource_json="$(python3 -c 'import json; print(json.dumps({"type":"TRINO","label":"TRINO","name":"dwlle-trino","note":"dwlle Alpha Trino","host":"trino","port":8080,"principal":"","javaSecurityKrb5Conf":"","loginUserKeytabUsername":"","loginUserKeytabPath":"","mode":"","userName":"dwlle","password":"","database":"","connectType":"","other":{},"endpoint":"","MSIClientId":"","dbUser":"","datawarehouse":""}))')"
+    datasource_json="$(python3 -c 'import json; print(json.dumps({"type":"TRINO","label":"TRINO","name":"dwlle-trino","note":"dwlle Alpha Trino","host":"trino","port":8080,"principal":"","javaSecurityKrb5Conf":"","loginUserKeytabUsername":"","loginUserKeytabPath":"","mode":"","userName":"dwlle","password":"","database":"polaris","connectType":"","other":{},"endpoint":"","MSIClientId":"","dbUser":"","datawarehouse":""}))')"
     datasource_response="$(curl --silent --show-error --fail-with-body \
       -X POST -H "sessionId: $ds_session" -H 'Content-Type: application/json' \
       --data-binary "$datasource_json" "$DS_BASE_URL/datasources")"
@@ -115,7 +115,7 @@ if [[ -z "${DS_API_TOKEN:-}" ]]; then
   fi
   tokens_response="$(curl --silent --show-error --fail-with-body \
     -H "sessionId: $ds_session" "$DS_BASE_URL/access-tokens")"
-  DS_API_TOKEN="$(RESPONSE="$tokens_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); data=d.get("data") or {}; items=data.get("list",[]); print(next((x["token"] for x in items if x.get("userId")==1 and x.get("token")),""))')"
+  DS_API_TOKEN="$(RESPONSE="$tokens_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); data=d.get("data") or {}; items=data.get("totalList",[]); print(next((x["token"] for x in items if x.get("userId")==1 and x.get("token")),""))')"
   if [[ -z "$DS_API_TOKEN" ]]; then
     DS_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
     token_response="$(curl --silent --show-error --fail-with-body \
