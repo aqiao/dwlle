@@ -1,3 +1,4 @@
+import base64
 import json
 import math
 import urllib.error
@@ -27,6 +28,10 @@ class TrinoQueryError(TrinoError):
 
 
 class TrinoProtocolError(TrinoError):
+    pass
+
+
+class TrinoScanLimitError(TrinoError):
     pass
 
 
@@ -71,11 +76,13 @@ class TrinoClient:
         base_url: str,
         *,
         user: str = "dwlle",
+        password: str | None = None,
         catalog: str | None = None,
         schema: str | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.user = user
+        self.password = password
         self.catalog = catalog
         self.schema = schema
 
@@ -102,11 +109,15 @@ class TrinoClient:
         query_id = f"local-{uuid4()}"
         columns: list[QueryColumn] = []
         rows: list[list[object]] = []
+        scan_bytes: int | None = None
 
         while True:
             if monotonic() > deadline:
                 raise TrinoTimeoutError("Trino query exceeded its execution timeout")
             self._raise_for_query_error(payload)
+            reported_scan_bytes = self._scan_bytes(payload.get("stats"))
+            if reported_scan_bytes is not None:
+                scan_bytes = reported_scan_bytes
             raw_id = payload.get("id")
             if isinstance(raw_id, str) and raw_id:
                 query_id = raw_id
@@ -123,12 +134,16 @@ class TrinoClient:
 
             next_uri = payload.get("nextUri")
             if next_uri is None:
-                return TrinoResult(query_id=query_id, columns=columns, rows=rows)
+                return TrinoResult(
+                    query_id=query_id, columns=columns, rows=rows, scan_bytes=scan_bytes
+                )
             if not isinstance(next_uri, str) or not next_uri:
                 raise TrinoProtocolError("Trino returned an invalid nextUri")
             if len(rows) >= max_rows:
                 self._cancel(next_uri, headers, deadline)
-                return TrinoResult(query_id=query_id, columns=columns, rows=rows)
+                return TrinoResult(
+                    query_id=query_id, columns=columns, rows=rows, scan_bytes=scan_bytes
+                )
             payload = self._request(
                 next_uri, method="GET", headers=headers, deadline=deadline
             )
@@ -143,6 +158,11 @@ class TrinoClient:
             "X-Trino-Statement-Timeout": f"{max(1, math.ceil(timeout_seconds))}s",
             "X-Trino-Client-Tags": f"workspace={workspace_id},environment={environment}",
         }
+        if self.password is not None:
+            credentials = base64.b64encode(
+                f"{self.user}:{self.password}".encode()
+            ).decode("ascii")
+            headers["Authorization"] = f"Basic {credentials}"
         if self.catalog:
             headers["X-Trino-Catalog"] = self.catalog
         if self.schema:
@@ -183,6 +203,16 @@ class TrinoClient:
         if not isinstance(payload, dict):
             raise TrinoProtocolError("Trino returned an invalid response")
         return cast(dict[str, Any], payload)
+
+    @staticmethod
+    def _scan_bytes(raw_stats: object) -> int | None:
+        if not isinstance(raw_stats, dict):
+            return None
+        for key in ("physicalInputBytes", "processedInputBytes"):
+            value = raw_stats.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                return value
+        return None
 
     @staticmethod
     def _columns(raw_columns: object) -> list[QueryColumn]:

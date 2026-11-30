@@ -53,7 +53,7 @@ WorkflowDefinition 和节点均可设置 `timeout_seconds`。工作流超时按�
 
 ## Trino 查询配置
 
-交互查询通过 `POST /api/v1/queries` 执行，仅允许单条 SELECT/WITH；写操作、多语句和 CTAS 会被拒绝。Workflow 的 `trino_sql` 节点额外允许单条 CTAS。服务端限制执行超时和实际返回行数，查询历史保存在当前应用进程内。Dataset Schema 和预览通过只读 Trino client 读取当前 Environment 的完整绑定，预览默认 100 行、最多 1000 行。
+交互查询通过 `POST /api/v1/queries` 执行，仅允许单条 SELECT/WITH；写操作、多语句和 CTAS 会被拒绝。Workflow 的 `trino_sql` 节点额外允许单条 CTAS。服务端按全局配置与 Workspace 配额的较小值限制执行超时和实际返回行数，查询历史保存在当前应用进程内。Dataset Schema 和预览通过只读 Trino client 读取当前 Environment 的完整绑定，预览默认 100 行、最多 1000 行。扫描量根据 Trino 执行后统计检查，超限会标记查询失败，但不构成执行前扫描预防；统计不可用时无法执行该检查。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
@@ -71,6 +71,10 @@ WorkflowDefinition 和节点均可设置 `timeout_seconds`。工作流超时按�
 uv run python scripts/verify_ctas_quality.py --token "$ACCESS_TOKEN" \
   --catalog polaris --schema demo
 ```
+
+DataSource 连接测试使用 Environment 绑定的 Trino 地址和 `secret_ref`。SecretRef 由服务端通过 AWS Secrets Manager 解析，JSON 格式为 `{"username":"...","password":"..."}`；无 `secret_ref` 时沿用现有 dev-global 无认证 Trino 路径。仅支持 Trino，其他引擎返回明确的不支持结果。
+
+Workspace 配额通过 `GET/PUT /api/v1/workspaces/{id}/quota` 读取和修改，仅 Admin 可修改。默认最多 5 个活跃 Run、查询超时 30 秒、最多返回 1000 行、扫描统计上限 10 GiB。扫描限制是执行后失败判定，不是执行前硬预防，详见 `../../../docs/tasks/T0082-datasource-resource-guardrails.md`。
 
 ## 用户与角色引导
 
@@ -122,10 +126,12 @@ uv run pytest
 - `GET /api/v1/auth/me`
 - `POST/GET /api/v1/workspaces`
 - `GET /api/v1/workspaces/{id}`
+- `GET/PUT /api/v1/workspaces/{id}/quota`
 - `GET/PUT /api/v1/workspaces/{id}/members`
 - `DELETE /api/v1/workspaces/{id}/members/{user_id}`
 - `GET/POST /api/v1/dataassets?workspace_id=1`
 - `GET /api/v1/dataassets/{asset_id}`
+- `POST /api/v1/dataassets/{asset_id}/connection-test?environment=development`
 - `GET/PUT /api/v1/dataassets/{asset_id}/bindings/{environment}`
 - `GET /api/v1/dataassets/{asset_id}/bindings`
 - `GET /api/v1/dataassets/{asset_id}/schema?environment=development`

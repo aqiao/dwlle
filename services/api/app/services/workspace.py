@@ -3,7 +3,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.identity import RoleBinding, User
-from app.models.workspace import Workspace
+from app.models.workspace import Workspace, WorkspaceQuota
 from app.schemas.workspace import WorkspaceCreate
 
 
@@ -32,6 +32,8 @@ class WorkspaceService:
             environment=payload.environment,
         )
         self.db.add(workspace)
+        self.db.flush()
+        self.db.add(WorkspaceQuota(workspace_id=workspace.id))
         self.db.commit()
         self.db.refresh(workspace)
         return workspace

@@ -1,5 +1,5 @@
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.clients.dolphinscheduler import DolphinSchedulerError, DolphinSchedulerGateway
@@ -7,6 +7,7 @@ from app.models.run import Run
 from app.models.workflow import Workflow, WorkflowVersion
 from app.models.workspace import Workspace
 from app.services.quality import QualityResultService
+from app.services.quota import WorkspaceQuotaService
 from app.services.redaction import redact_evidence
 
 
@@ -41,6 +42,21 @@ class RunService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Published workflow version has no DolphinScheduler mapping",
             )
+        quota = WorkspaceQuotaService(self.db).get(workflow.workspace_id, for_update=True)
+        active_runs = self.db.scalar(
+            select(func.count())
+            .select_from(Run)
+            .where(
+                Run.workspace_id == workflow.workspace_id,
+                Run.status.in_(("queued", "running")),
+            )
+        )
+        if active_runs is not None and active_runs >= quota.max_concurrent_runs:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Workspace concurrent run quota exceeded",
+            )
+
         run = Run(
             tenant_id=tenant_id,
             workspace_id=workflow.workspace_id,

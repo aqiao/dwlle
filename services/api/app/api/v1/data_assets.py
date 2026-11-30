@@ -9,6 +9,7 @@ from app.dependencies import CurrentUser
 from app.models.data_asset import DataAsset
 from app.models.identity import Role, User
 from app.schemas.data_asset import (
+    ConnectionTestRead,
     DataAssetBindingRead,
     DataAssetBindingUpsert,
     DataAssetCreate,
@@ -17,9 +18,11 @@ from app.schemas.data_asset import (
     DatasetSchemaRead,
 )
 from app.schemas.workspace import Environment
+from app.services.connection_test import ConnectionTestService
 from app.services.data_asset import DataAssetService
 from app.services.dataset import DatasetService
 from app.services.identity import AuditService, AuthorizationService
+from app.services.secrets import SecretProvider, get_secret_provider
 from app.services.trino import TrinoClientProtocol
 
 router = APIRouter(prefix="/dataassets", tags=["dataassets"])
@@ -113,6 +116,28 @@ def get_data_asset(
 ) -> DataAssetRead:
     asset = _authorized_asset(db, actor, asset_id, Role.VIEWER)
     return DataAssetRead.model_validate(asset)
+
+
+@router.post("/{asset_id}/connection-test", response_model=ConnectionTestRead)
+def test_data_asset_connection(
+    asset_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    secret_provider: Annotated[SecretProvider, Depends(get_secret_provider)],
+    environment: Environment = "development",
+) -> ConnectionTestRead:
+    asset = _authorized_asset(db, actor, asset_id, Role.DEVELOPER)
+    result = ConnectionTestService(db, secret_provider).test(asset, environment)
+    AuditService(db).record(
+        actor,
+        "data_asset.connection_test",
+        outcome="success" if result.status == "succeeded" else "failure",
+        tenant_id=asset.tenant_id,
+        workspace_id=asset.workspace_id,
+        resource_type="data_asset",
+        resource_id=asset.id,
+    )
+    return result
 
 
 @router.put("/{asset_id}/bindings/{environment}", response_model=DataAssetBindingRead)
