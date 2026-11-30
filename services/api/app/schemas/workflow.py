@@ -50,6 +50,10 @@ class WorkflowRollback(BaseModel):
     target_version: int = Field(gt=0)
 
 
+class WorkflowSchedule(BaseModel):
+    schedule: str = Field(min_length=1, max_length=80)
+
+
 class WorkflowRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

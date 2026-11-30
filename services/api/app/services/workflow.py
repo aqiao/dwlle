@@ -128,6 +128,35 @@ class WorkflowService:
         self.db.refresh(version)
         return version
 
+    def set_schedule(self, tenant_id: str, workflow_id: int, schedule: str) -> Workflow:
+        workflow = self.get(tenant_id, workflow_id)
+        version = self.db.scalar(
+            select(WorkflowVersion).where(
+                WorkflowVersion.workflow_id == workflow_id,
+                WorkflowVersion.version == workflow.current_version,
+            )
+        )
+        if version is None or version.external_workflow_code is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Published workflow version has no DolphinScheduler mapping",
+            )
+        if self.ds_client is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="DolphinScheduler scheduling is not configured",
+            )
+        try:
+            self.ds_client.set_workflow_schedule(version.external_workflow_code, schedule)
+        except DolphinSchedulerError as error:
+            raise HTTPException(
+                status_code=error.http_status, detail=error.public_message
+            ) from error
+        workflow.schedule = schedule
+        self.db.commit()
+        self.db.refresh(workflow)
+        return workflow
+
     def rollback(
         self,
         tenant_id: str,

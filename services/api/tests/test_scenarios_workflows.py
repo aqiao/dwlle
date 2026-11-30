@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from tests.conftest import auth_headers
+from tests.conftest import FakeDolphinScheduler, auth_headers
 
 
 def create_workspace(client: TestClient, tenant: str = "tenant-a") -> int:
@@ -136,6 +136,47 @@ def test_rollback_creates_new_immutable_version_and_ds_mapping(client: TestClien
         json={"target_version": 99},
     )
     assert missing.status_code == 404
+
+
+def test_schedule_updates_current_ds_mapping_and_manual_disables(
+    client: TestClient, ds_client: FakeDolphinScheduler
+) -> None:
+    workspace_id = create_workspace(client)
+    workflow_response = client.post(
+        "/api/v1/workflows",
+        headers=auth_headers(),
+        json={"workspace_id": workspace_id, "workflow_key": "scheduled", "name": "定时工作流"},
+    )
+    workflow_id = workflow_response.json()["id"]
+    publish_response = client.post(
+        f"/api/v1/workflows/{workflow_id}/publish",
+        headers=auth_headers(),
+        json={
+            "definition": {
+                "nodes": [{"id": "sql", "type": "trino_sql", "config": {"sql": "SELECT 1"}}],
+                "edges": [],
+            }
+        },
+    )
+    assert publish_response.status_code == 200
+
+    schedule_response = client.put(
+        f"/api/v1/workflows/{workflow_id}/schedule",
+        headers=auth_headers(),
+        json={"schedule": "0 0 6 * * ? *"},
+    )
+    assert schedule_response.status_code == 200
+    assert schedule_response.json()["schedule"] == "0 0 6 * * ? *"
+    assert ds_client.schedules == {1001: "0 0 6 * * ? *"}
+
+    manual_response = client.put(
+        f"/api/v1/workflows/{workflow_id}/schedule",
+        headers=auth_headers(),
+        json={"schedule": "manual"},
+    )
+    assert manual_response.status_code == 200
+    assert manual_response.json()["schedule"] == "manual"
+    assert ds_client.schedules == {1001: "manual"}
 
 
 def test_workflow_rejects_cycle(client: TestClient) -> None:

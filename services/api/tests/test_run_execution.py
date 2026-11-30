@@ -86,6 +86,32 @@ def test_run_sync_and_diagnosis_enforce_tenant_isolation(
     assert diagnosis_response.status_code == 403
 
 
+class NoListCallsDS(FakeDolphinScheduler):
+    def set_workflow_schedule(self, workflow_code: int, schedule: str) -> None:
+        raise AssertionError("list endpoints must not manage schedules")
+
+    def get_workflow_run(self, external_run_id: str) -> DSRunSnapshot:
+        raise AssertionError("list endpoints must not synchronously fetch DS runs")
+
+
+def test_list_endpoints_do_not_call_ds(client: TestClient) -> None:
+    workspace_id, workflow_id, _ = create_published_workflow(client)
+    client.post(f"/api/v1/workflows/{workflow_id}/runs", headers=auth_headers())
+    client.app.dependency_overrides[get_dolphinscheduler_client] = lambda: NoListCallsDS()
+
+    workflows = client.get(
+        "/api/v1/workflows", headers=auth_headers(), params={"workspace_id": workspace_id}
+    )
+    runs = client.get(
+        "/api/v1/runs", headers=auth_headers(), params={"workspace_id": workspace_id}
+    )
+
+    assert workflows.status_code == 200
+    assert len(workflows.json()) == 1
+    assert runs.status_code == 200
+    assert len(runs.json()) == 1
+
+
 class UnavailableStartDS(FakeDolphinScheduler):
     def start_workflow(self, workflow_code: int) -> str:
         raise DolphinSchedulerUnavailableError("DolphinScheduler is unavailable")

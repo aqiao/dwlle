@@ -12,6 +12,7 @@ from app.schemas.workflow import (
     WorkflowPublish,
     WorkflowRead,
     WorkflowRollback,
+    WorkflowSchedule,
     WorkflowVersionRead,
 )
 from app.services.data_asset import DataAssetService
@@ -100,6 +101,29 @@ def publish_workflow(
         resource_id=version.id,
     )
     return WorkflowVersionRead.model_validate(version)
+
+
+@router.put("/{workflow_id}/schedule", response_model=WorkflowRead)
+def set_workflow_schedule(
+    workflow_id: int,
+    payload: WorkflowSchedule,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    ds_client: Annotated[DolphinSchedulerGateway, Depends(get_dolphinscheduler_client)],
+) -> WorkflowRead:
+    workflow = AuthorizationService(db).require_workflow(actor, workflow_id, Role.DEVELOPER)
+    updated = WorkflowService(db, ds_client).set_schedule(
+        workflow.tenant_id, workflow_id, payload.schedule
+    )
+    AuditService(db).record(
+        actor,
+        "workflow.schedule",
+        tenant_id=workflow.tenant_id,
+        workspace_id=workflow.workspace_id,
+        resource_type="workflow",
+        resource_id=workflow.id,
+    )
+    return WorkflowRead.model_validate(updated)
 
 
 @router.post("/{workflow_id}/rollback", response_model=WorkflowVersionRead)
