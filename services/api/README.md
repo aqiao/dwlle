@@ -91,6 +91,12 @@ DataSource 连接测试使用 Environment 绑定的 Trino 地址和 `secret_ref`
 
 Workspace 配额通过 `GET/PUT /api/v1/workspaces/{id}/quota` 读取和修改，仅 Admin 可修改。默认最多 5 个活跃 Run、查询超时 30 秒、最多返回 1000 行、扫描统计上限 10 GiB。扫描限制是执行后失败判定，不是执行前硬预防，详见 `../../../docs/tasks/T0082-datasource-resource-guardrails.md`。
 
+## 阈值告警
+
+Admin 通过 `GET/PUT /api/v1/workspaces/{id}/infrastructure-bindings/{environment}` 管理 Kubernetes namespace 和 CPU/内存/Run 时长/最小行数阈值。Viewer 可通过 `GET /api/v1/alerts?workspace_id=1` 查询 Workspace 告警，Developer 可通过 `POST /api/v1/alerts/evaluate` 评估指定 Environment。失败、长时长和行数告警保留 Run ID；重复评估按稳定去重键复用 Alert。
+
+指标提供方可注入，默认标准库 HTTP 实现读取 `DWLLE_KUBERNETES_METRICS_URL`、可选 `DWLLE_KUBERNETES_METRICS_TOKEN` 和 `DWLLE_KUBERNETES_METRICS_TIMEOUT_SECONDS`。URL 使用 `{namespace}` 占位符，响应契约为 `{"cpu_percent":0,"memory_percent":0}`。行数告警只使用 QualityResult 中可获得的非负整数 `observed_value`，不推测缺失数据。本能力不包含 Grafana、通知或完整 APM，实时 Kubernetes/DS/Trino 验证限制见 `../../../docs/tasks/T0085-observability-alerts.md`。
+
 ## 用户与角色引导
 
 首次持有效 Token 访问时，API 按 `issuer + subject` 创建或更新用户身份。新用户默认没有任何 Tenant 或 Workspace 权限，不开放自助注册。
@@ -142,6 +148,9 @@ uv run pytest
 - `POST/GET /api/v1/workspaces`
 - `GET /api/v1/workspaces/{id}`
 - `GET/PUT /api/v1/workspaces/{id}/quota`
+- `GET/PUT /api/v1/workspaces/{id}/infrastructure-bindings/{environment}`
+- `GET /api/v1/alerts?workspace_id=1&environment=development`
+- `POST /api/v1/alerts/evaluate`
 - `GET/PUT /api/v1/workspaces/{id}/members`
 - `DELETE /api/v1/workspaces/{id}/members/{user_id}`
 - `GET/POST /api/v1/dataassets?workspace_id=1`
