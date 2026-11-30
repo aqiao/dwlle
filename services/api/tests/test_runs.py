@@ -127,6 +127,39 @@ def test_run_locks_published_version(client: TestClient) -> None:
     assert locked_run.json()["workflow_version_id"] == first_version_id
 
 
+def test_retry_uses_original_version_and_increments_attempt(client: TestClient) -> None:
+    workspace_id, workflow_id, first_version_id = create_published_workflow(client)
+    original_response = client.post(
+        f"/api/v1/workflows/{workflow_id}/runs", headers=auth_headers()
+    )
+    original = original_response.json()
+    publish_next_version(client, workflow_id)
+
+    retry_response = client.post(f"/api/v1/runs/{original['id']}/retry", headers=auth_headers())
+
+    assert retry_response.status_code == 201
+    retry = retry_response.json()
+    assert retry["id"] != original["id"]
+    assert retry["workflow_version_id"] == first_version_id
+    assert retry["trigger_type"] == "retry"
+    assert retry["attempt"] == 2
+    assert retry["external_run_id"] == "2"
+    unchanged = client.get(f"/api/v1/runs/{original['id']}", headers=auth_headers()).json()
+    assert unchanged["workflow_version_id"] == first_version_id
+    assert unchanged["trigger_type"] == "manual"
+    assert unchanged["attempt"] == 1
+    assert unchanged["external_run_id"] == "1"
+    runs = client.get(
+        "/api/v1/runs", headers=auth_headers(), params={"workspace_id": workspace_id}
+    ).json()
+    assert len(runs) == 2
+
+    second_retry_response = client.post(f"/api/v1/runs/{retry['id']}/retry", headers=auth_headers())
+    assert second_retry_response.status_code == 201
+    assert second_retry_response.json()["attempt"] == 3
+    assert second_retry_response.json()["workflow_version_id"] == first_version_id
+
+
 def test_run_tenant_isolation(client: TestClient) -> None:
     workspace_id, workflow_id, _ = create_published_workflow(client)
     run_id = client.post(

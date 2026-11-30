@@ -40,12 +40,6 @@ class RunService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Published workflow version has no DolphinScheduler mapping",
             )
-        if self.ds_client is None:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="DolphinScheduler execution is not configured",
-            )
-
         run = Run(
             tenant_id=tenant_id,
             workspace_id=workflow.workspace_id,
@@ -54,10 +48,41 @@ class RunService:
             status="queued",
             trigger_type="manual",
         )
+        return self._start(run, version.external_workflow_code)
+
+    def retry(self, tenant_id: str, run_id: int) -> Run:
+        original = self.get(tenant_id, run_id)
+        version = self.db.get(WorkflowVersion, original.workflow_version_id)
+        if (
+            version is None
+            or version.workflow_id != original.workflow_id
+            or version.external_workflow_code is None
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Run has no DolphinScheduler workflow mapping",
+            )
+        run = Run(
+            tenant_id=original.tenant_id,
+            workspace_id=original.workspace_id,
+            workflow_id=original.workflow_id,
+            workflow_version_id=original.workflow_version_id,
+            status="queued",
+            trigger_type="retry",
+            attempt=original.attempt + 1,
+        )
+        return self._start(run, version.external_workflow_code)
+
+    def _start(self, run: Run, external_workflow_code: int) -> Run:
+        if self.ds_client is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="DolphinScheduler execution is not configured",
+            )
         self.db.add(run)
         self.db.commit()
         try:
-            run.external_run_id = self.ds_client.start_workflow(version.external_workflow_code)
+            run.external_run_id = self.ds_client.start_workflow(external_workflow_code)
         except DolphinSchedulerError as error:
             run.status = "failed"
             run.error_summary = "DolphinScheduler could not start the run"
