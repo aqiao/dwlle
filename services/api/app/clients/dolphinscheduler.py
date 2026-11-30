@@ -165,12 +165,10 @@ class DolphinSchedulerClient:
         if schedule == "manual":
             if schedules and schedules[0].get("releaseState") == "ONLINE":
                 schedule_id = self._required_int(schedules[0], "id")
-                offline_form = self._schedule_form(workflow_code, "0 0 6 * * ? *")
-                offline_form["releaseState"] = "OFFLINE"
                 self._request(
-                    f"projects/{self.project_code}/schedules/{schedule_id}",
-                    method="PUT",
-                    form=offline_form,
+                    f"projects/{self.project_code}/schedules/{schedule_id}/offline",
+                    method="POST",
+                    form={},
                 )
             return
 
@@ -353,10 +351,14 @@ class DolphinSchedulerClient:
             log_query = urlencode(
                 {"taskInstanceId": task_instance_id, "skipLineNum": 0, "limit": 1000}
             )
-            message = self._request(f"log/detail?{log_query}")
-            if message is None:
+            response = self._request(f"log/detail?{log_query}")
+            if response is None:
                 message = ""
-            if not isinstance(message, str):
+            elif isinstance(response, str):
+                message = response
+            elif isinstance(response, dict) and isinstance(response.get("message"), str):
+                message = response["message"]
+            else:
                 raise DolphinSchedulerResponseError("DolphinScheduler task log is invalid")
             logs.append(
                 DSTaskLog(
