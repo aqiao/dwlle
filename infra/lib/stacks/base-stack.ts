@@ -162,6 +162,67 @@ export class DwlleBaseStack extends cdk.Stack {
     });
     dataPlaneRbac.node.addDependency(dataPlaneNamespace);
 
+    // Permit only the additional resource types required to install metrics-server.
+    const metricsServerDeployerRbac = new eks.KubernetesManifest(
+      this,
+      "MetricsServerDeployerRbac",
+      {
+        cluster,
+        overwrite: true,
+        manifest: [
+          {
+            apiVersion: "rbac.authorization.k8s.io/v1",
+            kind: "ClusterRole",
+            metadata: { name: "dwlle-metrics-server-deployer" },
+            rules: [
+              {
+                apiGroups: [""],
+                resources: ["serviceaccounts", "services"],
+                verbs: ["get", "list", "watch", "create", "update", "patch"],
+              },
+              {
+                apiGroups: ["apps"],
+                resources: ["deployments"],
+                verbs: ["get", "list", "watch", "create", "update", "patch"],
+              },
+              {
+                apiGroups: ["rbac.authorization.k8s.io"],
+                resources: [
+                  "rolebindings",
+                  "clusterroles",
+                  "clusterrolebindings",
+                ],
+                verbs: ["get", "list", "watch", "create", "update", "patch"],
+              },
+              {
+                apiGroups: ["apiregistration.k8s.io"],
+                resources: ["apiservices"],
+                verbs: ["get", "list", "watch", "create", "update", "patch"],
+              },
+            ],
+          },
+          {
+            apiVersion: "rbac.authorization.k8s.io/v1",
+            kind: "ClusterRoleBinding",
+            metadata: { name: "dwlle-metrics-server-deployers" },
+            subjects: [
+              {
+                kind: "Group",
+                name: "dwlle-deployers",
+                apiGroup: "rbac.authorization.k8s.io",
+              },
+            ],
+            roleRef: {
+              kind: "ClusterRole",
+              name: "dwlle-metrics-server-deployer",
+              apiGroup: "rbac.authorization.k8s.io",
+            },
+          },
+        ],
+      },
+    );
+    metricsServerDeployerRbac.node.addDependency(dataPlaneRbac);
+
     const dataPlaneRole = new iam.Role(this, "DataPlaneRole", {
       assumedBy: new iam.ServicePrincipal(`pods.eks.${cdk.Aws.URL_SUFFIX}`),
     });
