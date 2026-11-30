@@ -96,6 +96,7 @@ class FakeDolphinScheduler:
         self.definitions: dict[int, DSWorkflowDefinition] = {}
         self.run_workflows: dict[str, int] = {}
         self.snapshots: dict[str, DSRunSnapshot] = {}
+        self.schedules: dict[int, str] = {}
 
     def create_workflow(self, definition: DSWorkflowDefinition) -> int:
         code = 1000 + len(self.definitions) + 1
@@ -106,6 +107,9 @@ class FakeDolphinScheduler:
         run_id = str(len(self.run_workflows) + 1)
         self.run_workflows[run_id] = workflow_code
         return run_id
+
+    def set_workflow_schedule(self, workflow_code: int, schedule: str) -> None:
+        self.schedules[workflow_code] = schedule
 
     def get_workflow_run(self, external_run_id: str) -> DSRunSnapshot:
         if external_run_id in self.snapshots:

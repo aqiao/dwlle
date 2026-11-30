@@ -52,6 +52,7 @@ class DolphinSchedulerCompiler:
             edges=[
                 DSWorkflowEdge(source=edge.source, target=edge.target) for edge in definition.edges
             ],
+            timeout=definition.timeout_seconds or 0,
         )
 
     def _task_definition(
@@ -68,6 +69,9 @@ class DolphinSchedulerCompiler:
         name = getattr(node, "name", node.id)
         if not isinstance(name, str) or not name.strip():
             name = node.id
+        timeout_seconds = node.timeout_seconds
+        if timeout_seconds is not None and timeout_seconds % 60 != 0:
+            raise WorkflowCompileError("Workflow node timeout_seconds must be whole minutes")
         task_params = {
             "type": "TRINO",
             "datasource": self.datasource_id,
@@ -90,8 +94,9 @@ class DolphinSchedulerCompiler:
             "workerGroup": "default",
             "failRetryTimes": 0,
             "failRetryInterval": 1,
-            "timeoutFlag": "CLOSE",
-            "timeout": 0,
+            "timeoutFlag": "OPEN" if timeout_seconds is not None else "CLOSE",
+            "timeoutNotifyStrategy": "FAILED" if timeout_seconds is not None else "",
+            "timeout": timeout_seconds // 60 if timeout_seconds is not None else 0,
             "environmentCode": -1,
         }
 

@@ -73,6 +73,7 @@ def make_definition() -> DSWorkflowDefinition:
             DSWorkflowNode("quality", {"name": "quality", "taskParams": "{}"}),
         ],
         edges=[DSWorkflowEdge("sql", "quality")],
+        timeout=600,
     )
 
 
@@ -94,6 +95,7 @@ def test_create_workflow_uses_343_contract_auth_and_timeout(
     assert all(request.get_header("Token") == "ds-secret" for request, _ in calls)
     assert all(timeout == 2.5 for _, timeout in calls)
     create_form = parse_qs(calls[1][0].data.decode())
+    assert create_form["timeout"] == ["600"]
     tasks = json.loads(create_form["taskDefinitionJson"][0])
     relations = json.loads(create_form["taskRelationJson"][0])
     assert [task["code"] for task in tasks] == [101, 102]
@@ -102,6 +104,66 @@ def test_create_workflow_uses_343_contract_auth_and_timeout(
         (101, 102),
     ]
     assert parse_qs(calls[2][0].data.decode())["releaseState"] == ["ONLINE"]
+
+
+def test_create_schedule_uses_343_contract_and_comes_online(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = install_responses(
+        monkeypatch,
+        [
+            FakeResponse({"totalList": []}),
+            FakeResponse({"id": 8}),
+            FakeResponse(True),
+        ],
+    )
+
+    make_client().set_workflow_schedule(9001, "0 0 6 * * ? *")
+
+    assert len(calls) == 3
+    assert calls[0][0].full_url.endswith(
+        "/projects/77/schedules?pageNo=1&pageSize=100&workflowDefinitionCode=9001"
+    )
+    assert calls[1][0].get_method() == "POST"
+    assert calls[1][0].full_url.endswith("/projects/77/schedules")
+    form = parse_qs(calls[1][0].data.decode())
+    assert form["workflowDefinitionCode"] == ["9001"]
+    schedule = json.loads(form["schedule"][0])
+    assert schedule["crontab"] == "0 0 6 * * ? *"
+    assert schedule["timezoneId"] == "UTC"
+    assert calls[2][0].full_url.endswith("/projects/77/schedules/8/online")
+
+
+def test_update_schedule_reuses_existing_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = install_responses(
+        monkeypatch,
+        [
+            FakeResponse({"totalList": [{"id": 8, "releaseState": "OFFLINE"}]}),
+            FakeResponse(True),
+            FakeResponse(True),
+        ],
+    )
+
+    make_client().set_workflow_schedule(9001, "0 0 7 * * ? *")
+
+    assert calls[1][0].get_method() == "PUT"
+    assert calls[1][0].full_url.endswith("/projects/77/schedules/8")
+    form = parse_qs(calls[1][0].data.decode())
+    assert json.loads(form["schedule"][0])["crontab"] == "0 0 7 * * ? *"
+    assert calls[2][0].full_url.endswith("/projects/77/schedules/8/online")
+
+
+def test_manual_takes_only_online_schedule_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = install_responses(
+        monkeypatch,
+        [FakeResponse({"totalList": [{"id": 8, "releaseState": "ONLINE"}]}), FakeResponse(True)],
+    )
+
+    make_client().set_workflow_schedule(9001, "manual")
+
+    assert len(calls) == 2
+    assert calls[1][0].get_method() == "POST"
+    assert calls[1][0].full_url.endswith("/projects/77/schedules/8/offline")
 
 
 def test_start_workflow_uses_instance_api_and_failure_end(

@@ -48,6 +48,7 @@ class DSWorkflowDefinition:
     description: str
     nodes: list[DSWorkflowNode]
     edges: list[DSWorkflowEdge]
+    timeout: int = 0
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,8 @@ class DolphinSchedulerGateway(Protocol):
     def create_workflow(self, definition: DSWorkflowDefinition) -> int: ...
 
     def start_workflow(self, workflow_code: int) -> str: ...
+
+    def set_workflow_schedule(self, workflow_code: int, schedule: str) -> None: ...
 
     def get_workflow_run(self, external_run_id: str) -> DSRunSnapshot: ...
 
@@ -116,7 +119,7 @@ class DolphinSchedulerClient:
                 "description": definition.description,
                 "globalParams": "[]",
                 "locations": self._json(locations),
-                "timeout": "0",
+                "timeout": str(definition.timeout),
                 "taskRelationJson": self._json(relations),
                 "taskDefinitionJson": self._json(task_definitions),
                 "executionType": "PARALLEL",
@@ -129,6 +132,69 @@ class DolphinSchedulerClient:
             form={"releaseState": "ONLINE"},
         )
         return workflow_code
+
+    def set_workflow_schedule(self, workflow_code: int, schedule: str) -> None:
+        schedules = self._workflow_schedules(workflow_code)
+        if len(schedules) > 1:
+            raise DolphinSchedulerResponseError(
+                "DolphinScheduler returned duplicate workflow schedules"
+            )
+        if schedule == "manual":
+            if schedules and schedules[0].get("releaseState") == "ONLINE":
+                schedule_id = self._required_int(schedules[0], "id")
+                self._request(
+                    f"projects/{self.project_code}/schedules/{schedule_id}/offline",
+                    method="POST",
+                    form={},
+                )
+            return
+
+        form = self._schedule_form(workflow_code, schedule)
+        if schedules:
+            schedule_id = self._required_int(schedules[0], "id")
+            self._request(
+                f"projects/{self.project_code}/schedules/{schedule_id}",
+                method="PUT",
+                form=form,
+            )
+        else:
+            data = self._object(
+                self._request(f"projects/{self.project_code}/schedules", method="POST", form=form),
+                "create schedule",
+            )
+            schedule_id = self._required_int(data, "id")
+        self._request(
+            f"projects/{self.project_code}/schedules/{schedule_id}/online", method="POST", form={}
+        )
+
+    def _workflow_schedules(self, workflow_code: int) -> list[dict[str, object]]:
+        query = urlencode({"pageNo": 1, "pageSize": 100, "workflowDefinitionCode": workflow_code})
+        data = self._object(
+            self._request(f"projects/{self.project_code}/schedules?{query}"), "schedule list"
+        )
+        total_list = data.get("totalList")
+        if not isinstance(total_list, list):
+            raise DolphinSchedulerResponseError("DolphinScheduler schedule list is invalid")
+        return [self._object(item, "schedule") for item in total_list]
+
+    def _schedule_form(self, workflow_code: int, schedule: str) -> dict[str, str]:
+        schedule_definition = {
+            "startTime": "2000-01-01 00:00:00",
+            "endTime": "2999-12-31 23:59:59",
+            "crontab": schedule,
+            "timezoneId": "UTC",
+        }
+        return {
+            "workflowDefinitionCode": str(workflow_code),
+            "schedule": self._json(schedule_definition),
+            "failureStrategy": "END",
+            "warningType": "NONE",
+            "warningGroupId": "0",
+            "workflowInstancePriority": "MEDIUM",
+            "workerGroup": "default",
+            "tenantCode": self.tenant_code,
+            "environmentCode": "-1",
+        }
 
     def start_workflow(self, workflow_code: int) -> str:
         now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
@@ -209,7 +275,7 @@ class DolphinSchedulerClient:
         self,
         path: str,
         *,
-        method: Literal["GET", "POST"] = "GET",
+        method: Literal["GET", "POST", "PUT"] = "GET",
         form: dict[str, str] | None = None,
     ) -> object:
         if not self.base_url or self.project_code <= 0 or not self.token:

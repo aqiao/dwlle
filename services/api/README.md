@@ -1,6 +1,6 @@
 # dwlle Control Plane API
 
-FastAPI 控制平面基础工程，默认使用 PostgreSQL 持久化。当前提供 OIDC/JWT 认证、Workspace 级 RBAC、关键写操作审计，以及 Workspace、Scenario、Workflow、不可变 WorkflowVersion 和 Run API。发布版本可单向编译到 DolphinScheduler 3.4.3，手动运行可同步状态，失败运行提供不调用模型的规则诊断；MCP 尚未接入。
+FastAPI 控制平面基础工程，默认使用 PostgreSQL 持久化。当前提供 OIDC/JWT 认证、Workspace 级 RBAC、关键写操作审计，以及 Workspace、Scenario、Workflow、不可变 WorkflowVersion 和 Run API。发布版本可单向编译到 DolphinScheduler 3.4.3，支持定时、手动停用、不可变回滚、重试和超时；内置 `trino-ctas-quality` 模板可创建普通 Workflow。手动运行可同步状态，失败运行提供不调用模型的规则诊断；MCP 尚未接入。
 
 ## 启动
 
@@ -46,6 +46,10 @@ API 通过以下环境变量配置：
 | `DWLLE_DS_TRINO_DATASOURCE_ID` | `0` | DS 中 Trino 数据源 ID，必须为正整数 |
 
 未配置、连接失败、超时、认证失败或 DS 业务错误都会返回明确错误，不会生成本地伪造的成功运行。`quality_check` 目前仅支持 `not_null`，编译时必须能从当前 Workflow Environment 的 DataAssetBinding 得到经过校验的物理表名。
+
+`PUT /api/v1/workflows/{id}/schedule` 只修改当前发布版本的 DS 定时，cron 按 UTC 解释，`manual` 将已有 DS schedule 置为 OFFLINE；Workflow/Run 列表只读本地索引，不同步调用 DS。发布或回滚产生新 DS workflow code 后，需要对该 Workflow 再调用 schedule PUT 将定时应用到新版本，旧版本 schedule 的自动迁移尚未实现。
+
+WorkflowDefinition 和节点均可设置 `timeout_seconds`。工作流超时按秒传入 DS；DS 节点超时使用分钟，因此节点值必须为 60 的倍数，超时时任务失败。
 
 ## Trino 查询配置
 
@@ -121,9 +125,13 @@ uv run pytest
 - `POST/GET /api/v1/workflows?workspace_id=1`
 - `GET /api/v1/workflows/{id}`
 - `POST /api/v1/workflows/{id}/publish`
+- `PUT /api/v1/workflows/{id}/schedule`
+- `POST /api/v1/workflows/{id}/rollback`
 - `GET /api/v1/workflows/{id}/versions`
+- `POST /api/v1/workflow-templates/trino-ctas-quality/workflows`
 - `POST /api/v1/workflows/{id}/runs`
 - `GET /api/v1/runs?workspace_id=1&workflow_id=1`
 - `GET /api/v1/runs/{id}`
 - `POST /api/v1/runs/{id}/sync`
+- `POST /api/v1/runs/{id}/retry`
 - `GET /api/v1/runs/{id}/diagnosis`

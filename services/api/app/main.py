@@ -10,6 +10,7 @@ from app.api.v1.queries import router as queries_router
 from app.api.v1.runs import router as runs_router
 from app.api.v1.scenarios import router as scenarios_router
 from app.api.v1.workflows import router as workflows_router
+from app.api.v1.workflows import template_router as workflow_templates_router
 from app.api.v1.workspaces import router as workspaces_router
 from app.config import settings
 from app.db import init_db
@@ -50,6 +51,7 @@ def create_app(run_migrations: bool = True) -> FastAPI:
     app.include_router(data_assets_router, prefix=settings.api_v1_prefix)
     app.include_router(scenarios_router, prefix=settings.api_v1_prefix)
     app.include_router(workflows_router, prefix=settings.api_v1_prefix)
+    app.include_router(workflow_templates_router, prefix=settings.api_v1_prefix)
     app.include_router(runs_router, prefix=settings.api_v1_prefix)
     app.include_router(queries_router, prefix=settings.api_v1_prefix)
 

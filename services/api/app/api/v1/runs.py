@@ -36,6 +36,26 @@ def create_run(
     return RunRead.model_validate(run)
 
 
+@router.post("/runs/{run_id}/retry", response_model=RunRead, status_code=201)
+def retry_run(
+    run_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    ds_client: Annotated[DolphinSchedulerGateway, Depends(get_dolphinscheduler_client)],
+) -> RunRead:
+    original = AuthorizationService(db).require_run(actor, run_id, Role.DEVELOPER)
+    run = RunService(db, ds_client).retry(original.tenant_id, run_id)
+    AuditService(db).record(
+        actor,
+        "run.retry",
+        tenant_id=original.tenant_id,
+        workspace_id=original.workspace_id,
+        resource_type="run",
+        resource_id=run.id,
+    )
+    return RunRead.model_validate(run)
+
+
 @router.get("/runs", response_model=list[RunRead])
 def list_runs(
     workspace_id: int,
