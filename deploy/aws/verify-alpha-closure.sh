@@ -213,6 +213,25 @@ fi
   cd "$ROOT_DIR/services/api"
   uv run python scripts/verify_live_closure.py "${verification_args[@]}"
 )
+if [[ "${VERIFY_CTAS:-0}" == "1" ]]; then
+  (
+    cd "$ROOT_DIR/services/api"
+    uv run python scripts/verify_ctas_quality.py \
+      --base-url "http://127.0.0.1:$LOCAL_API_PORT" --token "$access_token"
+  )
+  echo "[dwlle] Live CTAS and downstream quality blocking verification passed"
+fi
+if [[ "${VERIFY_P0:-0}" == "1" ]]; then
+  p0_verification_args=(--base-url "http://127.0.0.1:$LOCAL_API_PORT" --token "$access_token")
+  if [[ -n "${VIEWER_TOKEN:-}" ]]; then
+    p0_verification_args+=(--viewer-token "$VIEWER_TOKEN")
+  fi
+  (
+    cd "$ROOT_DIR/services/api"
+    uv run python scripts/verify_alpha_p0.py "${p0_verification_args[@]}"
+  )
+  echo "[dwlle] Alpha P0 live verification passed"
+fi
 echo "[dwlle] Minimum Alpha live closure verification passed"
 if [[ "${KEEP_ALIVE:-0}" == "1" ]]; then
   echo "[dwlle] Demo is available at http://127.0.0.1:5173 until this process is stopped"
