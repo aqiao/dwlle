@@ -17,7 +17,12 @@ def test_registry_contains_only_alpha_components() -> None:
     assert set(COMPONENT_REGISTRY) == {"trino_sql", "quality_check"}
     assert COMPONENT_REGISTRY["trino_sql"].parameter_schema()["required"] == ["sql"]
     quality_schema = COMPONENT_REGISTRY["quality_check"].parameter_schema()
-    assert quality_schema["properties"]["rule"]["const"] == "not_null"
+    assert quality_schema["properties"]["rule"]["enum"] == [
+        "not_null",
+        "unique",
+        "row_count",
+        "freshness",
+    ]
 
 
 def test_node_name_defaults_to_id_for_compatibility() -> None:
@@ -49,7 +54,7 @@ def test_quality_rejects_unsupported_rule() -> None:
         {
             "id": "quality-1",
             "type": "quality_check",
-            "config": {"rule": "unique", "dataset_asset_id": 1, "column": "id"},
+            "config": {"rule": "unsupported", "dataset_asset_id": 1, "column": "id"},
             "inputs": [1],
         }
     )

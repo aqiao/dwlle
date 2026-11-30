@@ -142,7 +142,8 @@ def test_run_status_mapping(monkeypatch: pytest.MonkeyPatch, ds_state: str, expe
                     "startTime": "2026-11-27 10:00:00",
                     "endTime": None,
                 }
-            )
+            ),
+            FakeResponse({"totalList": []}),
         ],
     )
 
@@ -186,3 +187,41 @@ def test_missing_configuration_is_explicit(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(DolphinSchedulerConfigurationError):
         client.start_workflow(9001)
     assert calls == []
+
+
+def test_run_status_includes_quality_task_outcomes(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = install_responses(
+        monkeypatch,
+        [
+            FakeResponse(
+                {
+                    "id": 42,
+                    "workflowDefinitionCode": 9001,
+                    "state": "FAILURE",
+                    "startTime": None,
+                    "endTime": None,
+                }
+            ),
+            FakeResponse(
+                {
+                    "totalList": [
+                        {"name": "dwlle-quality:quality-1:not_null", "state": "FAILURE"},
+                        {"name": "ordinary-sql", "state": "SUCCESS"},
+                        {"name": "dwlle-quality:quality-2:row_count", "state": "SUCCESS"},
+                    ]
+                }
+            ),
+        ],
+    )
+
+    snapshot = make_client().get_workflow_run("42")
+
+    outcomes = [
+        (result.node_id, result.rule, result.status) for result in snapshot.quality_results
+    ]
+    assert outcomes == [
+        ("quality-1", "not_null", "failed"),
+        ("quality-2", "row_count", "passed"),
+    ]
+    assert "task-instances" in calls[1][0].full_url
+    assert "processInstanceId=42" in calls[1][0].full_url

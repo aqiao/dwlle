@@ -1,8 +1,9 @@
-from typing import Annotated
+from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.data_asset import DataAsset
@@ -12,12 +13,29 @@ from app.schemas.data_asset import (
     DataAssetBindingUpsert,
     DataAssetCreate,
     DataAssetRead,
+    DatasetPreviewRead,
+    DatasetSchemaRead,
 )
 from app.schemas.workspace import Environment
 from app.services.data_asset import DataAssetService
+from app.services.dataset import DatasetService
 from app.services.identity import AuditService, AuthorizationService
+from app.services.trino import TrinoClientProtocol
 
 router = APIRouter(prefix="/dataassets", tags=["dataassets"])
+
+
+def get_dataset_service(
+    request: Request, db: Annotated[Session, Depends(get_db)]
+) -> DatasetService:
+    return DatasetService(
+        db,
+        cast(TrinoClientProtocol, request.app.state.trino_read_client),
+        timeout_seconds=settings.trino_timeout_seconds,
+    )
+
+
+DatasetServiceDependency = Annotated[DatasetService, Depends(get_dataset_service)]
 
 
 def _authorized_asset(
@@ -60,6 +78,31 @@ def list_data_assets(
         DataAssetRead.model_validate(asset)
         for asset in DataAssetService(db).list_assets(workspace.tenant_id, workspace_id)
     ]
+
+
+@router.get("/{asset_id}/schema", response_model=DatasetSchemaRead)
+def get_dataset_schema(
+    asset_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    service: DatasetServiceDependency,
+    environment: Environment = "development",
+) -> DatasetSchemaRead:
+    asset = _authorized_asset(db, actor, asset_id, Role.VIEWER)
+    return service.schema(asset.id, environment)
+
+
+@router.get("/{asset_id}/preview", response_model=DatasetPreviewRead)
+def get_dataset_preview(
+    asset_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    service: DatasetServiceDependency,
+    environment: Environment = "development",
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+) -> DatasetPreviewRead:
+    asset = _authorized_asset(db, actor, asset_id, Role.VIEWER)
+    return service.preview(asset.id, environment, limit)
 
 
 @router.get("/{asset_id}", response_model=DataAssetRead)

@@ -51,6 +51,16 @@ class DSWorkflowDefinition:
 
 
 @dataclass(frozen=True)
+class DSQualityResult:
+    node_id: str
+    rule: Literal["not_null", "unique", "row_count", "freshness"]
+    status: Literal["passed", "failed"]
+    violation_count: int | None = None
+    observed_value: str | None = None
+    error_summary: str = ""
+
+
+@dataclass(frozen=True)
 class DSRunSnapshot:
     external_run_id: str
     external_workflow_code: int
@@ -58,6 +68,7 @@ class DSRunSnapshot:
     started_at: datetime | None
     finished_at: datetime | None
     error_summary: str
+    quality_results: tuple[DSQualityResult, ...] = ()
 
 
 class DolphinSchedulerGateway(Protocol):
@@ -185,7 +196,56 @@ class DolphinSchedulerClient:
             started_at=self._datetime(data.get("startTime")),
             finished_at=self._datetime(data.get("endTime")),
             error_summary=error_summary,
+            quality_results=(
+                self._quality_results(run_id) if status in {"succeeded", "failed"} else ()
+            ),
         )
+
+    def _quality_results(self, run_id: int) -> tuple[DSQualityResult, ...]:
+        query = urlencode({"processInstanceId": run_id, "pageNo": 1, "pageSize": 1000})
+        data = self._object(
+            self._request(f"projects/{self.project_code}/task-instances?{query}"),
+            "task instance list",
+        )
+        items = data.get("totalList")
+        if not isinstance(items, list):
+            raise DolphinSchedulerResponseError("DolphinScheduler task instance list is invalid")
+        results: list[DSQualityResult] = []
+        for item in items:
+            if not isinstance(item, dict):
+                raise DolphinSchedulerResponseError("DolphinScheduler task instance is invalid")
+            name = item.get("name")
+            state = item.get("state")
+            if not isinstance(name, str) or not name.startswith("dwlle-quality:"):
+                continue
+            parts = name.split(":", maxsplit=2)
+            if len(parts) != 3 or parts[2] not in {
+                "not_null",
+                "unique",
+                "row_count",
+                "freshness",
+            }:
+                raise DolphinSchedulerResponseError("DolphinScheduler quality task name is invalid")
+            result_status: Literal["passed", "failed"]
+            if state == "SUCCESS":
+                result_status = "passed"
+            elif state == "FAILURE":
+                result_status = "failed"
+            else:
+                continue
+            results.append(
+                DSQualityResult(
+                    node_id=parts[1],
+                    rule=cast(
+                        Literal["not_null", "unique", "row_count", "freshness"], parts[2]
+                    ),
+                    status=result_status,
+                    error_summary=(
+                        f"DS quality task {parts[1]} failed" if result_status == "failed" else ""
+                    ),
+                )
+            )
+        return tuple(results)
 
     def _generate_task_codes(self, count: int) -> list[int]:
         if count == 0:

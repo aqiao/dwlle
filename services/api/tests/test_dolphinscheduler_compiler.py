@@ -45,7 +45,7 @@ def test_compile_trino_and_quality_nodes_one_way() -> None:
     }
     assert quality_params["type"] == "TRINO"
     assert '"id" IS NULL' in quality_params["sql"]
-    assert "FROM iceberg.curated.asset_7" in quality_params["sql"]
+    assert 'FROM "iceberg"."curated"."asset_7"' in quality_params["sql"]
     assert "not_null quality check failed" in quality_params["sql"]
 
 
@@ -75,3 +75,53 @@ def test_quality_without_table_binding_is_explicit_error() -> None:
 
     with pytest.raises(WorkflowCompileError, match="table binding"):
         DolphinSchedulerCompiler(12).compile(workflow_id=1, version=1, definition=definition)
+
+
+def test_compile_ctas_quality_failure_blocks_downstream_node() -> None:
+    definition = WorkflowDefinition.model_validate(
+        {
+            "nodes": [
+                {
+                    "id": "ctas",
+                    "type": "trino_sql",
+                    "config": {
+                        "sql": (
+                            "CREATE TABLE iceberg.curated.ctas_check AS "
+                            "SELECT CAST(NULL AS INTEGER) AS id"
+                        )
+                    },
+                },
+                {
+                    "id": "quality",
+                    "type": "quality_check",
+                    "config": {"rule": "not_null", "dataset_asset_id": 7, "column": "id"},
+                },
+                {
+                    "id": "downstream",
+                    "type": "trino_sql",
+                    "config": {"sql": "SELECT 1 AS downstream"},
+                },
+            ],
+            "edges": [
+                {"source": "ctas", "target": "quality"},
+                {"source": "quality", "target": "downstream"},
+            ],
+        }
+    )
+
+    compiled = DolphinSchedulerCompiler(12).compile(
+        workflow_id=3,
+        version=2,
+        definition=definition,
+        quality_table_resolver=lambda _: "iceberg.curated.ctas_check",
+    )
+
+    ctas_params = json.loads(str(compiled.nodes[0].task_definition["taskParams"]))
+    quality_params = json.loads(str(compiled.nodes[1].task_definition["taskParams"]))
+    assert ctas_params["sql"].startswith("CREATE TABLE iceberg.curated.ctas_check AS")
+    assert ctas_params["sqlType"] == "1"
+    assert "not_null quality check failed" in quality_params["sql"]
+    assert [(edge.source, edge.target) for edge in compiled.edges] == [
+        ("ctas", "quality"),
+        ("quality", "downstream"),
+    ]

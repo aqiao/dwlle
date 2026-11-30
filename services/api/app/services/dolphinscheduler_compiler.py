@@ -3,6 +3,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from pydantic import ValidationError
+
 from app.clients.dolphinscheduler import (
     DolphinSchedulerConfigurationError,
     DSWorkflowDefinition,
@@ -11,6 +13,7 @@ from app.clients.dolphinscheduler import (
 )
 from app.config import settings
 from app.schemas.workflow import WorkflowDefinition, WorkflowNode
+from app.services.components import QualityCheckConfig
 
 QualityTableResolver = Callable[[int], str]
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -68,6 +71,8 @@ class DolphinSchedulerCompiler:
         name = getattr(node, "name", node.id)
         if not isinstance(name, str) or not name.strip():
             name = node.id
+        if node.type == "quality_check":
+            name = f"dwlle-quality:{node.id}:{node.config['rule']}"
         task_params = {
             "type": "TRINO",
             "datasource": self.datasource_id,
@@ -100,37 +105,39 @@ class DolphinSchedulerCompiler:
         node: WorkflowNode,
         quality_table_resolver: QualityTableResolver | None,
     ) -> str:
-        rule = node.config.get("rule")
-        if rule != "not_null":
-            raise WorkflowCompileError("quality_check only supports the not_null rule")
-        dataset_value = node.config.get("dataset_asset_id")
-        if (
-            isinstance(dataset_value, bool)
-            or not isinstance(dataset_value, int)
-            or dataset_value <= 0
-        ):
-            raise WorkflowCompileError(
-                "quality_check.config.dataset_asset_id must be a positive integer"
-            )
-        column = self._required_string(node.config.get("column"), "quality_check.config.column")
-        if not _IDENTIFIER.fullmatch(column):
-            raise WorkflowCompileError(
-                "quality_check.config.column must be a simple SQL identifier"
-            )
+        try:
+            config = QualityCheckConfig.model_validate(node.config)
+        except ValidationError as error:
+            raise WorkflowCompileError(f"Invalid quality_check config: {error}") from error
         table_value = node.config.get("table")
         if table_value is None and quality_table_resolver is not None:
-            table_value = quality_table_resolver(dataset_value)
+            table_value = quality_table_resolver(config.dataset_asset_id)
         table = self._required_string(table_value, "quality_check table binding")
         parts = table.split(".")
         if not 1 <= len(parts) <= 3 or any(not _IDENTIFIER.fullmatch(part) for part in parts):
             raise WorkflowCompileError(
                 "quality_check table binding must be a qualified SQL identifier"
             )
+        quoted_table = ".".join(f'"{part}"' for part in parts)
+        quoted_column = f'"{config.column}"' if config.column is not None else ""
+        if config.rule == "not_null":
+            passed = f'COUNT(*) FILTER (WHERE {quoted_column} IS NULL) = 0'
+        elif config.rule == "unique":
+            passed = (
+                f"COUNT(*) FILTER (WHERE {quoted_column} IS NOT NULL) "
+                f"= COUNT(DISTINCT {quoted_column})"
+            )
+        elif config.rule == "row_count":
+            passed = f"COUNT(*) >= {config.threshold}"
+        else:
+            passed = (
+                f"MAX({quoted_column}) >= CURRENT_TIMESTAMP - "
+                f"INTERVAL '{config.lookback_seconds}' SECOND"
+            )
         return (
-            "SELECT CASE WHEN COUNT(*) FILTER "
-            f'(WHERE "{column}" IS NULL) = 0 THEN 1 '
-            "ELSE CAST('not_null quality check failed' AS INTEGER) END "
-            f"FROM {table}"
+            f"SELECT CASE WHEN {passed} THEN 1 "
+            f"ELSE CAST('{config.rule} quality check failed' AS INTEGER) END "
+            f"FROM {quoted_table}"
         )
 
     @staticmethod

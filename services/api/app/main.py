@@ -14,7 +14,7 @@ from app.api.v1.workspaces import router as workspaces_router
 from app.config import settings
 from app.db import init_db
 from app.services.query import QueryService
-from app.services.trino import TrinoClient
+from app.services.trino import TrinoClient, TrinoReadOnlyClient
 
 
 @asynccontextmanager
@@ -36,13 +36,15 @@ def create_app(run_migrations: bool = True) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    trino_client = TrinoClient(
+        settings.trino_base_url,
+        user=settings.trino_user,
+        catalog=settings.trino_catalog,
+        schema=settings.trino_schema,
+    )
+    app.state.trino_read_client = TrinoReadOnlyClient(trino_client)
     app.state.query_service = QueryService(
-        TrinoClient(
-            settings.trino_base_url,
-            user=settings.trino_user,
-            catalog=settings.trino_catalog,
-            schema=settings.trino_schema,
-        ),
+        trino_client,
         timeout_seconds=settings.trino_timeout_seconds,
     )
     app.include_router(auth_router, prefix=settings.api_v1_prefix)
