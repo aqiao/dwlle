@@ -67,6 +67,27 @@ def test_next_uri_pagination_truncates_and_cancels(
     assert calls[-1][1] == "http://trino.test/v1/statement/2"
 
 
+def test_client_reads_trino_scan_statistics(monkeypatch: pytest.MonkeyPatch) -> None:
+    def urlopen(_request: urllib.request.Request, timeout: float) -> FakeResponse:
+        return FakeResponse(
+            {
+                "id": "trino-stats",
+                "stats": {"physicalInputBytes": 2048, "processedInputBytes": 4096},
+            }
+        )
+
+    monkeypatch.setattr("app.services.trino.urllib.request.urlopen", urlopen)
+    result = TrinoClient("http://trino.test").execute(
+        "SELECT 1",
+        max_rows=100,
+        timeout_seconds=1,
+        workspace_id=1,
+        environment="development",
+    )
+
+    assert result.scan_bytes == 2048
+
+
 def test_client_enforces_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     def urlopen(_request: urllib.request.Request, timeout: float) -> FakeResponse:
         raise TimeoutError("socket timed out")
