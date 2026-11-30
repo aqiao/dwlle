@@ -8,9 +8,11 @@ from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
 from app.schemas.diagnosis import DiagnosisRead
+from app.schemas.quality import QualityResultRead
 from app.schemas.run import RunRead
 from app.services.diagnosis import DiagnosisService
 from app.services.identity import AuditService, AuthorizationService
+from app.services.quality import QualityResultService
 from app.services.run import RunService
 
 router = APIRouter(tags=["runs"])
@@ -98,6 +100,19 @@ def sync_run(
         resource_id=run.id,
     )
     return RunRead.model_validate(synced)
+
+
+@router.get("/runs/{run_id}/quality-results", response_model=list[QualityResultRead])
+def list_quality_results(
+    run_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> list[QualityResultRead]:
+    run = AuthorizationService(db).require_run(actor, run_id, Role.VIEWER)
+    return [
+        QualityResultRead.model_validate(result)
+        for result in QualityResultService(db).list_for_run(run.tenant_id, run_id)
+    ]
 
 
 @router.get("/runs/{run_id}/diagnosis", response_model=DiagnosisRead)

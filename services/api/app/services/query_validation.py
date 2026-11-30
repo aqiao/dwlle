@@ -21,6 +21,22 @@ _WRITE_KEYWORDS = {
 }
 
 
+def validate_workflow_sql(sql: str) -> None:
+    try:
+        validate_interactive_sql(sql)
+        return
+    except ValueError as select_error:
+        message = "Workflow SQL must be a SELECT/WITH query or a single CTAS"
+        try:
+            tokens = _single_statement_tokens(sql)
+        except ValueError as error:
+            raise ValueError(message) from error
+        if any(
+            token.value in _WRITE_KEYWORDS - {"CREATE"} for token in tokens
+        ) or not _is_ctas(tokens):
+            raise ValueError(message) from select_error
+
+
 def validate_interactive_sql(sql: str) -> None:
     tokens = _tokenize(sql)
     if not tokens:
@@ -40,6 +56,38 @@ def validate_interactive_sql(sql: str) -> None:
         token.depth == 0 and token.value == "SELECT" for token in tokens[1:]
     ):
         raise ValueError("WITH queries must end in a SELECT statement")
+
+
+def _single_statement_tokens(sql: str) -> list[SqlToken]:
+    tokens = _tokenize(sql)
+    if not tokens:
+        raise ValueError("SQL must not be blank")
+    semicolon_count = sum(token.value == ";" for token in tokens)
+    if semicolon_count > 1 or (semicolon_count == 1 and tokens[-1].value != ";"):
+        raise ValueError("Only one SQL statement is allowed")
+    if tokens[-1].value == ";":
+        tokens = tokens[:-1]
+    if not tokens:
+        raise ValueError("SQL must not be blank")
+    return tokens
+
+
+def _is_ctas(tokens: list[SqlToken]) -> bool:
+    if len(tokens) < 5 or [token.value for token in tokens[:2]] != ["CREATE", "TABLE"]:
+        return False
+    if tokens[0].depth != 0 or tokens[1].depth != 0:
+        return False
+    as_index = next(
+        (
+            index
+            for index, token in enumerate(tokens[2:], start=2)
+            if token.depth == 0 and token.value == "AS"
+        ),
+        None,
+    )
+    return as_index is not None and any(
+        token.value == "SELECT" for token in tokens[as_index + 1 :]
+    )
 
 
 def _tokenize(sql: str) -> list[SqlToken]:

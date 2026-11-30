@@ -7,6 +7,7 @@ from typing import Any, Protocol, cast
 from uuid import uuid4
 
 from app.models.query import QueryColumn, TrinoResult
+from app.services.query_validation import validate_interactive_sql
 
 
 class TrinoError(Exception):
@@ -39,6 +40,29 @@ class TrinoClientProtocol(Protocol):
         workspace_id: int,
         environment: str,
     ) -> TrinoResult: ...
+
+
+class TrinoReadOnlyClient:
+    def __init__(self, client: TrinoClientProtocol) -> None:
+        self.client = client
+
+    def execute(
+        self,
+        sql: str,
+        *,
+        max_rows: int,
+        timeout_seconds: float,
+        workspace_id: int,
+        environment: str,
+    ) -> TrinoResult:
+        validate_interactive_sql(sql)
+        return self.client.execute(
+            sql,
+            max_rows=max_rows,
+            timeout_seconds=timeout_seconds,
+            workspace_id=workspace_id,
+            environment=environment,
+        )
 
 
 class TrinoClient:

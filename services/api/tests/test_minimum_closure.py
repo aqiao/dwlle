@@ -77,7 +77,7 @@ def test_publish_resolves_quality_table_from_current_environment(
     workflow_code = response.json()["external_workflow_code"]
     quality_task = ds_client.definitions[workflow_code].nodes[1].task_definition
     task_params = json.loads(str(quality_task["taskParams"]))
-    assert "FROM iceberg.curated.orders_test" in task_params["sql"]
+    assert 'FROM "iceberg"."curated"."orders_test"' in task_params["sql"]
     assert "orders_development" not in task_params["sql"]
 
 

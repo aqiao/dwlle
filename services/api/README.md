@@ -45,7 +45,7 @@ API 通过以下环境变量配置：
 | `DWLLE_DS_TENANT_CODE` | `default` | 执行任务的 DS 租户 code |
 | `DWLLE_DS_TRINO_DATASOURCE_ID` | `0` | DS 中 Trino 数据源 ID，必须为正整数 |
 
-未配置、连接失败、超时、认证失败或 DS 业务错误都会返回明确错误，不会生成本地伪造的成功运行。`quality_check` 目前仅支持 `not_null`，编译时必须能从当前 Workflow Environment 的 DataAssetBinding 得到经过校验的物理表名。
+未配置、连接失败、超时、认证失败或 DS 业务错误都会返回明确错误，不会生成本地伪造的成功运行。`quality_check` 支持 `not_null`、`unique`、`row_count` 和 `freshness`，编译时必须能从当前 Workflow Environment 的 DataAssetBinding 得到经过校验的物理表名。违规 SQL 会使 DS 任务失败；Run 同步读取 DS 质量任务状态并持久化 dwlle 权威 QualityResult，可通过 `GET /api/v1/runs/{id}/quality-results` 查询。
 
 `PUT /api/v1/workflows/{id}/schedule` 只修改当前发布版本的 DS 定时，cron 按 UTC 解释，`manual` 将已有 DS schedule 置为 OFFLINE；Workflow/Run 列表只读本地索引，不同步调用 DS。发布或回滚产生新 DS workflow code 后，需要对该 Workflow 再调用 schedule PUT 将定时应用到新版本，旧版本 schedule 的自动迁移尚未实现。
 
@@ -53,7 +53,7 @@ WorkflowDefinition 和节点均可设置 `timeout_seconds`。工作流超时按�
 
 ## Trino 查询配置
 
-交互查询通过 `POST /api/v1/queries` 执行，仅允许单条 SELECT/WITH；写操作、多语句和 CTAS 会被拒绝。服务端限制执行超时和实际返回行数，查询历史保存在当前应用进程内。
+交互查询通过 `POST /api/v1/queries` 执行，仅允许单条 SELECT/WITH；写操作、多语句和 CTAS 会被拒绝。Workflow 的 `trino_sql` 节点额外允许单条 CTAS。服务端限制执行超时和实际返回行数，查询历史保存在当前应用进程内。Dataset Schema 和预览通过只读 Trino client 读取当前 Environment 的完整绑定，预览默认 100 行、最多 1000 行。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
@@ -62,6 +62,15 @@ WorkflowDefinition 和节点均可设置 `timeout_seconds`。工作流超时按�
 | `DWLLE_TRINO_CATALOG` | 空 | 可选默认 Catalog，SQL 也可使用完全限定表名 |
 | `DWLLE_TRINO_SCHEMA` | 空 | 可选默认 Schema |
 | `DWLLE_TRINO_TIMEOUT_SECONDS` | `30` | 查询总超时，允许 1～300 秒 |
+
+## CTAS 与质量失败实测辅助
+
+在已配置 API、DS 和 Iceberg/Trino 的环境执行以下命令。脚本创建一张包含 NULL 的新表，编排 `CTAS → not_null → downstream`，要求 DS Run 失败、质量结果持久化，并读取新表 Schema/预览；不会清理新表。未执行该脚本时不得宣称真实 CTAS 验收通过。
+
+```bash
+uv run python scripts/verify_ctas_quality.py --token "$ACCESS_TOKEN" \
+  --catalog polaris --schema demo
+```
 
 ## 用户与角色引导
 
@@ -119,6 +128,8 @@ uv run pytest
 - `GET /api/v1/dataassets/{asset_id}`
 - `GET/PUT /api/v1/dataassets/{asset_id}/bindings/{environment}`
 - `GET /api/v1/dataassets/{asset_id}/bindings`
+- `GET /api/v1/dataassets/{asset_id}/schema?environment=development`
+- `GET /api/v1/dataassets/{asset_id}/preview?environment=development&limit=100`
 - `GET/POST /api/v1/queries?workspace_id=1`
 - `POST/GET /api/v1/scenarios?workspace_id=1`
 - `GET /api/v1/scenarios/{id}`
@@ -134,4 +145,5 @@ uv run pytest
 - `GET /api/v1/runs/{id}`
 - `POST /api/v1/runs/{id}/sync`
 - `POST /api/v1/runs/{id}/retry`
+- `GET /api/v1/runs/{id}/quality-results`
 - `GET /api/v1/runs/{id}/diagnosis`

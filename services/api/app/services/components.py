@@ -1,10 +1,11 @@
 import re
 from dataclasses import dataclass
-from typing import Literal, cast
+from typing import Literal, Self, cast
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from app.schemas.workflow import WorkflowNode
+from app.services.query_validation import validate_workflow_sql
 
 _COMPONENT_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -21,25 +22,36 @@ class TrinoSqlConfig(BaseModel):
 
     @field_validator("sql")
     @classmethod
-    def sql_must_not_be_blank(cls, value: str) -> str:
+    def sql_must_be_supported_workflow_statement(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("SQL must not be blank")
+        validate_workflow_sql(value)
         return value
 
 
 class QualityCheckConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    rule: Literal["not_null"]
-    dataset_asset_id: int = Field(gt=0)
-    column: str = Field(min_length=1, max_length=128)
+    rule: Literal["not_null", "unique", "row_count", "freshness"]
+    dataset_asset_id: int = Field(gt=0, strict=True)
+    column: str | None = Field(default=None, min_length=1, max_length=128)
+    threshold: int = Field(default=0, ge=0, strict=True)
+    lookback_seconds: int | None = Field(default=None, gt=0, strict=True)
 
     @field_validator("column")
     @classmethod
-    def column_must_be_identifier(cls, value: str) -> str:
-        if not _COMPONENT_NAME_PATTERN.fullmatch(value):
+    def column_must_be_identifier(cls, value: str | None) -> str | None:
+        if value is not None and not _COMPONENT_NAME_PATTERN.fullmatch(value):
             raise ValueError("Column must be an unquoted SQL identifier")
         return value
+
+    @model_validator(mode="after")
+    def rule_fields_are_complete(self) -> Self:
+        if self.rule in {"not_null", "unique", "freshness"} and self.column is None:
+            raise ValueError(f"{self.rule} requires column")
+        if self.rule == "freshness" and self.lookback_seconds is None:
+            raise ValueError("freshness requires lookback_seconds")
+        return self
 
 
 @dataclass(frozen=True)

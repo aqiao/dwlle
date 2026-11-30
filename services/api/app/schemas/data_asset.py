@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.schemas.workspace import Environment
 
@@ -57,3 +57,19 @@ class DataAssetBindingRead(BaseModel):
     connection_config: dict[str, object]
     created_at: datetime
     updated_at: datetime
+
+
+class DatasetColumnRead(BaseModel):
+    name: str
+    type: str
+    nullable: bool
+
+
+class DatasetSchemaRead(BaseModel):
+    columns: list[DatasetColumnRead]
+
+
+class DatasetPreviewRead(BaseModel):
+    columns: list[DatasetColumnRead]
+    rows: list[list[JsonValue]]
+    row_count: int

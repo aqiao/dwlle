@@ -6,6 +6,7 @@ from app.clients.dolphinscheduler import DolphinSchedulerError, DolphinScheduler
 from app.models.run import Run
 from app.models.workflow import Workflow, WorkflowVersion
 from app.models.workspace import Workspace
+from app.services.quality import QualityResultService
 from app.services.redaction import redact_evidence
 
 
@@ -128,6 +129,17 @@ class RunService:
         run.finished_at = snapshot.finished_at
         run.error_summary = redact_evidence(snapshot.error_summary)
         self.db.commit()
+        result_service = QualityResultService(self.db)
+        for quality_result in snapshot.quality_results:
+            result_service.record(
+                run_id=run.id,
+                node_id=quality_result.node_id,
+                rule=quality_result.rule,
+                status=quality_result.status,
+                violation_count=quality_result.violation_count,
+                observed_value=quality_result.observed_value,
+                error_summary=quality_result.error_summary,
+            )
         self.db.refresh(run)
         return run
 
