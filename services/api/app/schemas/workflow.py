@@ -44,6 +44,13 @@ class WorkflowCreate(BaseModel):
     environment: Environment = "development"
 
 
+class WorkflowTemplateCreate(WorkflowCreate):
+    dataset_asset_id: int = Field(gt=0)
+    source_table: str = Field(min_length=1, max_length=400)
+    target_table: str = Field(min_length=1, max_length=400)
+    column: str = Field(min_length=1, max_length=128)
+
+
 class WorkflowPublish(BaseModel):
     definition: WorkflowDefinition
 
@@ -73,6 +80,11 @@ class WorkflowRead(BaseModel):
     current_version: int
     created_at: datetime
     updated_at: datetime
+
+
+class WorkflowFromTemplateRead(BaseModel):
+    workflow: WorkflowRead
+    definition: WorkflowDefinition
 
 
 class WorkflowVersionRead(BaseModel):

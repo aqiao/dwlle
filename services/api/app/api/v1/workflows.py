@@ -9,10 +9,12 @@ from app.dependencies import CurrentUser
 from app.models.identity import Role
 from app.schemas.workflow import (
     WorkflowCreate,
+    WorkflowFromTemplateRead,
     WorkflowPublish,
     WorkflowRead,
     WorkflowRollback,
     WorkflowSchedule,
+    WorkflowTemplateCreate,
     WorkflowVersionRead,
 )
 from app.services.data_asset import DataAssetService
@@ -24,6 +26,7 @@ from app.services.identity import AuditService, AuthorizationService
 from app.services.workflow import WorkflowService
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
+template_router = APIRouter(prefix="/workflow-templates", tags=["workflow-templates"])
 
 
 @router.post("", response_model=WorkflowRead, status_code=status.HTTP_201_CREATED)
@@ -45,6 +48,35 @@ def create_workflow(
         resource_id=workflow.id,
     )
     return WorkflowRead.model_validate(workflow)
+
+
+@template_router.post(
+    "/trino-ctas-quality/workflows",
+    response_model=WorkflowFromTemplateRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_workflow_from_trino_ctas_quality_template(
+    payload: WorkflowTemplateCreate,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> WorkflowFromTemplateRead:
+    workspace = AuthorizationService(db).require_workspace(
+        actor, payload.workspace_id, Role.DEVELOPER
+    )
+    workflow, definition = WorkflowService(db).create_from_trino_ctas_quality_template(
+        workspace.tenant_id, payload
+    )
+    AuditService(db).record(
+        actor,
+        "workflow.create_from_template",
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.id,
+        resource_type="workflow",
+        resource_id=workflow.id,
+    )
+    return WorkflowFromTemplateRead(
+        workflow=WorkflowRead.model_validate(workflow), definition=definition
+    )
 
 
 @router.get("", response_model=list[WorkflowRead])

@@ -1,3 +1,5 @@
+import re
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -6,7 +8,7 @@ from app.clients.dolphinscheduler import DolphinSchedulerError, DolphinScheduler
 from app.models.scenario import Scenario
 from app.models.workflow import Workflow, WorkflowVersion
 from app.models.workspace import Workspace
-from app.schemas.workflow import WorkflowCreate, WorkflowDefinition
+from app.schemas.workflow import WorkflowCreate, WorkflowDefinition, WorkflowTemplateCreate
 from app.services.components import ComponentValidationError, validate_component_node
 from app.services.dolphinscheduler_compiler import (
     DolphinSchedulerCompiler,
@@ -67,6 +69,60 @@ class WorkflowService:
         self.db.commit()
         self.db.refresh(workflow)
         return workflow
+
+    def create_from_trino_ctas_quality_template(
+        self, tenant_id: str, payload: WorkflowTemplateCreate
+    ) -> tuple[Workflow, WorkflowDefinition]:
+        source_table = self._template_table(payload.source_table, "source_table")
+        target_table = self._template_table(payload.target_table, "target_table")
+        if source_table == target_table:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Template source_table and target_table must differ",
+            )
+        definition = WorkflowDefinition.model_validate(
+            {
+                "nodes": [
+                    {
+                        "id": "ctas",
+                        "type": "trino_sql",
+                        "name": "Trino CTAS",
+                        "config": {
+                            "sql": f"CREATE TABLE {target_table} AS SELECT * FROM {source_table}",
+                            "output_asset_id": payload.dataset_asset_id,
+                        },
+                        "outputs": [payload.dataset_asset_id],
+                    },
+                    {
+                        "id": "quality",
+                        "type": "quality_check",
+                        "name": "Quality check",
+                        "config": {
+                            "rule": "not_null",
+                            "dataset_asset_id": payload.dataset_asset_id,
+                            "column": payload.column,
+                        },
+                        "inputs": [payload.dataset_asset_id],
+                    },
+                ],
+                "edges": [{"source": "ctas", "target": "quality"}],
+            }
+        )
+        self._validate_definition(definition)
+        workflow = self.create(tenant_id, payload)
+        return workflow, definition
+
+    @staticmethod
+    def _template_table(value: str, field: str) -> str:
+        parts = value.split(".")
+        if not 1 <= len(parts) <= 3 or any(
+            not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", part) for part in parts
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Template {field} must be a qualified SQL identifier",
+            )
+        return ".".join(f'"{part}"' for part in parts)
 
     def list_workflows(self, tenant_id: str, workspace_id: int) -> list[Workflow]:
         return list(

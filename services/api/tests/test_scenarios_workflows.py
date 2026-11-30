@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from tests.conftest import FakeDolphinScheduler, auth_headers
+from tests.test_data_assets import asset_payload, binding_payload
 
 
 def create_workspace(client: TestClient, tenant: str = "tenant-a") -> int:
@@ -177,6 +178,69 @@ def test_schedule_updates_current_ds_mapping_and_manual_disables(
     assert manual_response.status_code == 200
     assert manual_response.json()["schedule"] == "manual"
     assert ds_client.schedules == {1001: "manual"}
+
+
+def test_trino_ctas_quality_template_creates_publishable_workflow(client: TestClient) -> None:
+    workspace_id = create_workspace(client)
+    asset_response = client.post(
+        "/api/v1/dataassets", headers=auth_headers(), json=asset_payload(workspace_id)
+    )
+    asset_id = asset_response.json()["id"]
+    binding_response = client.put(
+        f"/api/v1/dataassets/{asset_id}/bindings/development",
+        headers=auth_headers(),
+        json=binding_payload("development"),
+    )
+    assert binding_response.status_code == 200
+
+    template_response = client.post(
+        "/api/v1/workflow-templates/trino-ctas-quality/workflows",
+        headers=auth_headers(),
+        json={
+            "workspace_id": workspace_id,
+            "workflow_key": "ctas-quality",
+            "name": "CTAS 与质量检查",
+            "dataset_asset_id": asset_id,
+            "source_table": "iceberg.raw.orders",
+            "target_table": "iceberg.curated.orders",
+            "column": "id",
+        },
+    )
+
+    assert template_response.status_code == 201
+    created = template_response.json()
+    workflow = created["workflow"]
+    definition = created["definition"]
+    assert workflow["status"] == "draft"
+    assert workflow["current_version"] == 0
+    assert [node["type"] for node in definition["nodes"]] == ["trino_sql", "quality_check"]
+    ctas = definition["nodes"][0]
+    quality = definition["nodes"][1]
+    assert ctas["config"]["sql"] == (
+        'CREATE TABLE "iceberg"."curated"."orders" AS '
+        'SELECT * FROM "iceberg"."raw"."orders"'
+    )
+    assert ctas["outputs"] == [asset_id]
+    assert quality["config"] == {
+        "rule": "not_null",
+        "dataset_asset_id": asset_id,
+        "column": "id",
+    }
+    assert quality["inputs"] == [asset_id]
+    assert definition["edges"] == [{"source": "ctas", "target": "quality"}]
+
+    publish_response = client.post(
+        f"/api/v1/workflows/{workflow['id']}/publish",
+        headers=auth_headers(),
+        json={"definition": definition},
+    )
+    assert publish_response.status_code == 200
+    assert publish_response.json()["external_workflow_code"] == 1001
+    run_response = client.post(
+        f"/api/v1/workflows/{workflow['id']}/runs", headers=auth_headers()
+    )
+    assert run_response.status_code == 201
+    assert run_response.json()["workflow_version_id"] == publish_response.json()["id"]
 
 
 def test_workflow_rejects_cycle(client: TestClient) -> None:
