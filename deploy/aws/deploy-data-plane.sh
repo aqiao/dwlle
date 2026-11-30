@@ -59,6 +59,7 @@ push_image trinodb/trino:484 trino-484
 push_image apache/polaris:1.8.0 polaris-1.8.0
 push_image quay.io/keycloak/keycloak:26.8.1 keycloak-26.8.1
 push_image alpine/curl:8.23.0 curl-8.23.0
+push_image registry.aliyuncs.com/google_containers/metrics-server:v0.8.0 metrics-server-v0.8.0
 
 image_digest() {
   aws ecr describe-images \
@@ -72,6 +73,7 @@ TRINO_IMAGE_DIGEST="$(image_digest trino-484)"
 POLARIS_IMAGE_DIGEST="$(image_digest polaris-1.8.0)"
 KEYCLOAK_IMAGE_DIGEST="$(image_digest keycloak-26.8.1)"
 CURL_IMAGE_DIGEST="$(image_digest curl-8.23.0)"
+METRICS_SERVER_IMAGE_DIGEST="$(image_digest metrics-server-v0.8.0)"
 
 echo "[dwlle] Uploading manifests and scripts"
 aws s3 cp "$ROOT_DIR/artifacts/kubectl-v1.36.0-arm64" \
@@ -80,8 +82,8 @@ aws s3 cp "$ROOT_DIR/deploy/aws/" "s3://$ARTIFACTS_BUCKET/deployment/" --recursi
 
 export ARTIFACTS_BUCKET DATA_BUCKET REPOSITORY_URI CLUSTER_NAME DATABASE_SECRET_ARN STORAGE_ROLE_ARN
 export KEYCLOAK_ADMIN_SECRET_ARN KEYCLOAK_ALPHA_USER_SECRET_ARN
-export DS_IMAGE_DIGEST SEATUNNEL_IMAGE_DIGEST TRINO_IMAGE_DIGEST POLARIS_IMAGE_DIGEST KEYCLOAK_IMAGE_DIGEST CURL_IMAGE_DIGEST
-commands="$(python3 -c 'import json,os; env=os.environ; names=["ARTIFACTS_BUCKET","DATA_BUCKET","REPOSITORY_URI","CLUSTER_NAME","AWS_REGION","DATABASE_SECRET_ARN","KEYCLOAK_ADMIN_SECRET_ARN","KEYCLOAK_ALPHA_USER_SECRET_ARN","STORAGE_ROLE_ARN","DS_IMAGE_DIGEST","SEATUNNEL_IMAGE_DIGEST","TRINO_IMAGE_DIGEST","POLARIS_IMAGE_DIGEST","KEYCLOAK_IMAGE_DIGEST","CURL_IMAGE_DIGEST"]; assignments=" ".join("{}={}".format(name,env[name]) for name in names); command=" && ".join(["aws s3 cp s3://{}/deployment/remote-data-plane.sh /tmp/dwlle-remote.sh".format(env["ARTIFACTS_BUCKET"]), "chmod 0755 /tmp/dwlle-remote.sh", assignments+" bash /tmp/dwlle-remote.sh"]); print(json.dumps({"commands":[command],"executionTimeout":["3600"]}))')"
+export DS_IMAGE_DIGEST SEATUNNEL_IMAGE_DIGEST TRINO_IMAGE_DIGEST POLARIS_IMAGE_DIGEST KEYCLOAK_IMAGE_DIGEST CURL_IMAGE_DIGEST METRICS_SERVER_IMAGE_DIGEST
+commands="$(python3 -c 'import json,os; env=os.environ; names=["ARTIFACTS_BUCKET","DATA_BUCKET","REPOSITORY_URI","CLUSTER_NAME","AWS_REGION","DATABASE_SECRET_ARN","KEYCLOAK_ADMIN_SECRET_ARN","KEYCLOAK_ALPHA_USER_SECRET_ARN","STORAGE_ROLE_ARN","DS_IMAGE_DIGEST","SEATUNNEL_IMAGE_DIGEST","TRINO_IMAGE_DIGEST","POLARIS_IMAGE_DIGEST","KEYCLOAK_IMAGE_DIGEST","CURL_IMAGE_DIGEST","METRICS_SERVER_IMAGE_DIGEST"]; assignments=" ".join("{}={}".format(name,env[name]) for name in names); command=" && ".join(["aws s3 cp s3://{}/deployment/remote-data-plane.sh /tmp/dwlle-remote.sh".format(env["ARTIFACTS_BUCKET"]), "chmod 0755 /tmp/dwlle-remote.sh", assignments+" bash /tmp/dwlle-remote.sh"]); print(json.dumps({"commands":[command],"executionTimeout":["3600"]}))')"
 echo "[dwlle] Starting private deployment through SSM"
 command_id="$(aws ssm send-command \
   --instance-ids "$BASTION_INSTANCE_ID" \

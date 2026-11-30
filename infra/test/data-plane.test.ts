@@ -15,9 +15,10 @@ describe("data plane deployment inputs", () => {
       "trino",
       "seatunnel",
       "keycloak",
+      "metrics-server",
     ]) {
       const manifest = read(`deploy/aws/manifests/${name}.yaml`);
-      expect(manifest).toMatch(/__REPOSITORY_URI__@__[A-Z]+_IMAGE_DIGEST__/);
+      expect(manifest).toMatch(/__REPOSITORY_URI__@__[A-Z_]+_IMAGE_DIGEST__/);
       expect(manifest).not.toContain(":latest");
       expect(manifest).not.toContain("arn:aws:");
       expect(manifest).not.toContain("amazonaws.com");
@@ -46,6 +47,7 @@ describe("data plane deployment inputs", () => {
       ["polaris", ["__POLARIS_CONFIG_SHA256__", "__POLARIS_AUTH_SHA256__"]],
       ["trino", ["__TRINO_CONFIG_SHA256__", "__POLARIS_AUTH_SHA256__"]],
       ["keycloak", ["__KEYCLOAK_CONFIG_SHA256__", "__RDS_SECRET_SHA256__"]],
+      ["metrics-server", ["__METRICS_SERVER_CONFIG_SHA256__"]],
     ]);
     for (const [name, annotations] of expectedAnnotations) {
       const manifest = read(`deploy/aws/manifests/${name}.yaml`);
@@ -78,6 +80,7 @@ describe("data plane deployment inputs", () => {
     expect(remote).toContain("default-client-scopes");
     expect(remote).toContain("directAccessGrantsEnabled=false");
     expect(remote).toContain("rollout status deployment/keycloak");
+    expect(remote).toContain("rollout status deployment/metrics-server");
   });
 
   test("DolphinScheduler image includes the pinned Trino datasource plugin", () => {

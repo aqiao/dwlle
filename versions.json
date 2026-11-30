@@ -108,6 +108,14 @@
       "digest": "sha256:bca0fb7cd3cc388e2dc1f9942e95a1d3306903c2d7ca670e45c440df7ca3ec52",
       "filename": "eclipse-temurin-8u462-b08-jre.tar",
       "sha256": "22a042b8b151882640ea99952184e2629a0c95315cb033bd96068bdc8de1ee1a"
+    },
+    {
+      "name": "metrics-server-image",
+      "version": "v0.8.0",
+      "reference": "registry.aliyuncs.com/google_containers/metrics-server:v0.8.0",
+      "digest": "sha256:421ca80cdee35ba18b1319e0e7d2d677a5d5be111f8c9537dd4b03dc90792bf9",
+      "filename": "metrics-server-v0.8.0.tar",
+      "sha256": "53c6b9e22fb7adbb240a4dd792d14d6e40111df866e8caadea5249403e6a34a8"
     }
   ]
 }
