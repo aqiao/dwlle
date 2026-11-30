@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from app.models.query import QueryRecord
 from app.schemas.query import QueryCreate
-from app.services.trino import TrinoClientProtocol, TrinoError
+from app.services.trino import TrinoClientProtocol, TrinoError, TrinoScanLimitError
 
 
 class QueryService:
@@ -15,28 +15,50 @@ class QueryService:
         self._history: list[QueryRecord] = []
         self._history_lock = Lock()
 
-    def execute(self, tenant_id: str, payload: QueryCreate) -> QueryRecord:
+    def execute(
+        self,
+        tenant_id: str,
+        payload: QueryCreate,
+        *,
+        query_timeout_seconds: int | None = None,
+        max_result_rows: int | None = None,
+        max_scan_bytes: int | None = None,
+    ) -> QueryRecord:
         started = monotonic()
         created_at = datetime.now(UTC)
         local_query_id = f"local-{uuid4()}"
+        timeout_seconds = self.timeout_seconds
+        if query_timeout_seconds is not None:
+            timeout_seconds = min(timeout_seconds, query_timeout_seconds)
+        max_rows = payload.max_rows
+        if max_result_rows is not None:
+            max_rows = min(max_rows, max_result_rows)
         try:
             result = self.client.execute(
                 payload.sql,
-                max_rows=payload.max_rows,
-                timeout_seconds=self.timeout_seconds,
+                max_rows=max_rows,
+                timeout_seconds=timeout_seconds,
                 workspace_id=payload.workspace_id,
                 environment=payload.environment,
             )
+            if (
+                max_scan_bytes is not None
+                and result.scan_bytes is not None
+                and result.scan_bytes > max_scan_bytes
+            ):
+                raise TrinoScanLimitError(
+                    "Workspace scan byte quota exceeded after query execution"
+                )
             record = QueryRecord(
                 query_id=result.query_id,
                 tenant_id=tenant_id,
                 workspace_id=payload.workspace_id,
                 environment=payload.environment,
                 sql=payload.sql,
-                max_rows=payload.max_rows,
+                max_rows=max_rows,
                 status="succeeded",
                 columns=result.columns,
-                rows=result.rows[: payload.max_rows],
+                rows=result.rows[:max_rows],
                 error_summary="",
                 elapsed_ms=self._elapsed_ms(started),
                 created_at=created_at,
@@ -48,7 +70,7 @@ class QueryService:
                 workspace_id=payload.workspace_id,
                 environment=payload.environment,
                 sql=payload.sql,
-                max_rows=payload.max_rows,
+                max_rows=max_rows,
                 status="failed",
                 columns=[],
                 rows=[],

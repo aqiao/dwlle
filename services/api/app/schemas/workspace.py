@@ -14,6 +14,19 @@ class WorkspaceCreate(BaseModel):
     environment: Environment = "development"
 
 
+class WorkspaceQuotaUpdate(BaseModel):
+    max_concurrent_runs: int = Field(ge=1, le=1000)
+    query_timeout_seconds: int = Field(ge=1, le=300)
+    max_result_rows: int = Field(ge=1, le=1000)
+    max_scan_bytes: int = Field(ge=1, le=1024**5)
+
+
+class WorkspaceQuotaRead(WorkspaceQuotaUpdate):
+    model_config = ConfigDict(from_attributes=True)
+
+    workspace_id: int
+
+
 class WorkspaceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -9,6 +9,7 @@ from app.models.identity import Role
 from app.schemas.query import QueryCreate, QueryRead
 from app.services.identity import AuditService, AuthorizationService
 from app.services.query import QueryService
+from app.services.quota import WorkspaceQuotaService
 
 router = APIRouter(prefix="/queries", tags=["queries"])
 
@@ -30,7 +31,14 @@ def execute_query(
     workspace = AuthorizationService(db).require_workspace(
         actor, payload.workspace_id, Role.DEVELOPER
     )
-    result = service.execute(workspace.tenant_id, payload)
+    quota = WorkspaceQuotaService(db).get(workspace.id)
+    result = service.execute(
+        workspace.tenant_id,
+        payload,
+        query_timeout_seconds=quota.query_timeout_seconds,
+        max_result_rows=quota.max_result_rows,
+        max_scan_bytes=quota.max_scan_bytes,
+    )
     AuditService(db).record(
         actor,
         "query.execute",

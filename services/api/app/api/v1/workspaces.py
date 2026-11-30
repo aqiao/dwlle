@@ -7,8 +7,14 @@ from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
 from app.schemas.identity import WorkspaceMemberRead, WorkspaceMemberUpsert
-from app.schemas.workspace import WorkspaceCreate, WorkspaceRead
+from app.schemas.workspace import (
+    WorkspaceCreate,
+    WorkspaceQuotaRead,
+    WorkspaceQuotaUpdate,
+    WorkspaceRead,
+)
 from app.services.identity import AuditService, AuthorizationService, IdentityService
+from app.services.quota import WorkspaceQuotaService
 from app.services.workspace import WorkspaceService
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -52,6 +58,37 @@ def get_workspace(
 ) -> WorkspaceRead:
     workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.VIEWER)
     return WorkspaceRead.model_validate(workspace)
+
+
+@router.get("/{workspace_id}/quota", response_model=WorkspaceQuotaRead)
+def get_workspace_quota(
+    workspace_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> WorkspaceQuotaRead:
+    workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.VIEWER)
+    quota = WorkspaceQuotaService(db).get(workspace.id)
+    return WorkspaceQuotaRead.model_validate(quota)
+
+
+@router.put("/{workspace_id}/quota", response_model=WorkspaceQuotaRead)
+def update_workspace_quota(
+    workspace_id: int,
+    payload: WorkspaceQuotaUpdate,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> WorkspaceQuotaRead:
+    workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.ADMIN)
+    quota = WorkspaceQuotaService(db).update(workspace.id, payload)
+    AuditService(db).record(
+        actor,
+        "workspace.quota.update",
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.id,
+        resource_type="workspace_quota",
+        resource_id=workspace.id,
+    )
+    return WorkspaceQuotaRead.model_validate(quota)
 
 
 @router.get("/{workspace_id}/members", response_model=list[WorkspaceMemberRead])

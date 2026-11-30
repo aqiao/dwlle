@@ -14,6 +14,7 @@ class TrinoResult:
     query_id: str
     columns: list[QueryColumn]
     rows: list[list[object]]
+    scan_bytes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -36,6 +36,11 @@ class DataAssetRead(BaseModel):
     updated_at: datetime
 
 
+class ConnectionTestRead(BaseModel):
+    status: Literal["succeeded", "failed"]
+    summary: str
+
+
 class DataAssetBindingUpsert(BaseModel):
     secret_ref: str = Field(default="", max_length=500)
     catalog: str = Field(default="", max_length=120)
