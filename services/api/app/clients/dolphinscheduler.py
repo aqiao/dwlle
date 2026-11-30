@@ -165,10 +165,12 @@ class DolphinSchedulerClient:
         if schedule == "manual":
             if schedules and schedules[0].get("releaseState") == "ONLINE":
                 schedule_id = self._required_int(schedules[0], "id")
+                offline_form = self._schedule_form(workflow_code, "0 0 6 * * ? *")
+                offline_form["releaseState"] = "OFFLINE"
                 self._request(
-                    f"projects/{self.project_code}/schedules/{schedule_id}/offline",
-                    method="POST",
-                    form={},
+                    f"projects/{self.project_code}/schedules/{schedule_id}",
+                    method="PUT",
+                    form=offline_form,
                 )
             return
 
