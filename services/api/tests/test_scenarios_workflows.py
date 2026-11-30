@@ -87,6 +87,57 @@ def test_scenario_and_workflow_publish(client: TestClient) -> None:
     assert workflow_get.json()["current_version"] == 1
 
 
+def test_rollback_creates_new_immutable_version_and_ds_mapping(client: TestClient) -> None:
+    workspace_id = create_workspace(client)
+    workflow_response = client.post(
+        "/api/v1/workflows",
+        headers=auth_headers(),
+        json={"workspace_id": workspace_id, "workflow_key": "rollback", "name": "版本回滚"},
+    )
+    workflow_id = workflow_response.json()["id"]
+    for sql in ("SELECT 1 AS id", "SELECT 2 AS id"):
+        response = client.post(
+            f"/api/v1/workflows/{workflow_id}/publish",
+            headers=auth_headers(),
+            json={
+                "definition": {
+                    "nodes": [{"id": "sql", "type": "trino_sql", "config": {"sql": sql}}],
+                    "edges": [],
+                }
+            },
+        )
+        assert response.status_code == 200
+
+    rollback_response = client.post(
+        f"/api/v1/workflows/{workflow_id}/rollback",
+        headers=auth_headers(),
+        json={"target_version": 1},
+    )
+
+    assert rollback_response.status_code == 200
+    rolled_back = rollback_response.json()
+    assert rolled_back["version"] == 3
+    assert rolled_back["external_workflow_code"] == 1003
+    assert rolled_back["definition"]["nodes"][0]["config"]["sql"] == "SELECT 1 AS id"
+    versions = client.get(
+        f"/api/v1/workflows/{workflow_id}/versions", headers=auth_headers()
+    ).json()
+    assert [version["version"] for version in versions] == [3, 2, 1]
+    assert versions[1]["definition"]["nodes"][0]["config"]["sql"] == "SELECT 2 AS id"
+    assert versions[1]["external_workflow_code"] == 1002
+    assert versions[2]["definition"]["nodes"][0]["config"]["sql"] == "SELECT 1 AS id"
+    assert versions[2]["external_workflow_code"] == 1001
+    workflow = client.get(f"/api/v1/workflows/{workflow_id}", headers=auth_headers()).json()
+    assert workflow["current_version"] == 3
+
+    missing = client.post(
+        f"/api/v1/workflows/{workflow_id}/rollback",
+        headers=auth_headers(),
+        json={"target_version": 99},
+    )
+    assert missing.status_code == 404
+
+
 def test_workflow_rejects_cycle(client: TestClient) -> None:
     workspace_id = create_workspace(client)
     workflow_response = client.post(

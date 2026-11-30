@@ -128,6 +128,32 @@ class WorkflowService:
         self.db.refresh(version)
         return version
 
+    def rollback(
+        self,
+        tenant_id: str,
+        workflow_id: int,
+        target_version: int,
+        quality_table_resolver: QualityTableResolver | None = None,
+    ) -> WorkflowVersion:
+        self.get(tenant_id, workflow_id)
+        historical = self.db.scalar(
+            select(WorkflowVersion).where(
+                WorkflowVersion.workflow_id == workflow_id,
+                WorkflowVersion.version == target_version,
+            )
+        )
+        if historical is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Workflow version not found"
+            )
+        definition = WorkflowDefinition.model_validate(historical.definition)
+        return self.publish(
+            tenant_id,
+            workflow_id,
+            definition,
+            quality_table_resolver=quality_table_resolver,
+        )
+
     def list_versions(self, tenant_id: str, workflow_id: int) -> list[WorkflowVersion]:
         self.get(tenant_id, workflow_id)
         return list(

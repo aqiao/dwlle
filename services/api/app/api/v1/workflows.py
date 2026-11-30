@@ -7,7 +7,13 @@ from app.clients.dolphinscheduler import DolphinSchedulerGateway, get_dolphinsch
 from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
-from app.schemas.workflow import WorkflowCreate, WorkflowPublish, WorkflowRead, WorkflowVersionRead
+from app.schemas.workflow import (
+    WorkflowCreate,
+    WorkflowPublish,
+    WorkflowRead,
+    WorkflowRollback,
+    WorkflowVersionRead,
+)
 from app.services.data_asset import DataAssetService
 from app.services.dolphinscheduler_compiler import (
     DolphinSchedulerCompiler,
@@ -88,6 +94,39 @@ def publish_workflow(
     AuditService(db).record(
         actor,
         "workflow.publish",
+        tenant_id=workflow.tenant_id,
+        workspace_id=workflow.workspace_id,
+        resource_type="workflow_version",
+        resource_id=version.id,
+    )
+    return WorkflowVersionRead.model_validate(version)
+
+
+@router.post("/{workflow_id}/rollback", response_model=WorkflowVersionRead)
+def rollback_workflow(
+    workflow_id: int,
+    payload: WorkflowRollback,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    ds_client: Annotated[DolphinSchedulerGateway, Depends(get_dolphinscheduler_client)],
+    compiler: Annotated[DolphinSchedulerCompiler, Depends(get_dolphinscheduler_compiler)],
+) -> WorkflowVersionRead:
+    workflow = AuthorizationService(db).require_workflow(actor, workflow_id, Role.DEVELOPER)
+
+    def resolve_quality_table(asset_id: int) -> str:
+        return DataAssetService(db).quality_table_reference(
+            workflow.tenant_id, workflow.workspace_id, asset_id, workflow.environment
+        )
+
+    version = WorkflowService(db, ds_client, compiler).rollback(
+        workflow.tenant_id,
+        workflow_id,
+        payload.target_version,
+        quality_table_resolver=resolve_quality_table,
+    )
+    AuditService(db).record(
+        actor,
+        "workflow.rollback",
         tenant_id=workflow.tenant_id,
         workspace_id=workflow.workspace_id,
         resource_type="workflow_version",

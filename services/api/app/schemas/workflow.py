@@ -46,6 +46,10 @@ class WorkflowPublish(BaseModel):
     definition: WorkflowDefinition
 
 
+class WorkflowRollback(BaseModel):
+    target_version: int = Field(gt=0)
+
+
 class WorkflowRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
