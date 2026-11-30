@@ -181,6 +181,31 @@ export class DwlleBaseStack extends cdk.Stack {
                 verbs: ["get", "list", "watch", "create", "update", "patch"],
               },
               {
+                apiGroups: [""],
+                resources: ["configmaps", "pods", "nodes", "namespaces"],
+                verbs: ["get", "list", "watch"],
+              },
+              {
+                apiGroups: [""],
+                resources: ["nodes/metrics"],
+                verbs: ["get"],
+              },
+              {
+                apiGroups: ["metrics.k8s.io"],
+                resources: ["pods", "nodes"],
+                verbs: ["get", "list", "watch"],
+              },
+              {
+                apiGroups: ["authentication.k8s.io"],
+                resources: ["tokenreviews"],
+                verbs: ["create"],
+              },
+              {
+                apiGroups: ["authorization.k8s.io"],
+                resources: ["subjectaccessreviews"],
+                verbs: ["create"],
+              },
+              {
                 apiGroups: ["apps"],
                 resources: ["deployments"],
                 verbs: ["get", "list", "watch", "create", "update", "patch"],
