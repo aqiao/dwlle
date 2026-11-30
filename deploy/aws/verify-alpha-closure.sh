@@ -27,7 +27,6 @@ cleanup() {
   fi
   for pid in "${LOCAL_FORWARD_PIDS[@]:-}"; do
     kill "$pid" >/dev/null 2>&1 || true
-    wait "$pid" >/dev/null 2>&1 || true
   done
   for command_id in "${REMOTE_FORWARD_COMMAND_IDS[@]:-}"; do
     aws ssm cancel-command --command-id "$command_id" >/dev/null 2>&1 || true
@@ -95,7 +94,7 @@ if [[ -z "${DS_API_TOKEN:-}" ]]; then
   ds_session="$(RESPONSE="$login_response" python3 -c 'import json,os; print(json.loads(os.environ["RESPONSE"])["data"]["sessionId"])')"
   unset login_response DS_ADMIN_PASSWORD
   projects_response="$(curl --silent --show-error --fail-with-body \
-    -H "sessionId: $ds_session" "$DS_BASE_URL/projects?pageNo=1&pageSize=20&searchVal=dwlle")"
+    -H "sessionId: $ds_session" "$DS_BASE_URL/projects?pageNo=1&pageSize=20&searchVal=")"
   DS_PROJECT_CODE="$(RESPONSE="$projects_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); items=(d.get("data") or {}).get("list",[]); print(next((str(x["code"]) for x in items if x.get("name")=="dwlle"),""))')"
   if [[ -z "$DS_PROJECT_CODE" ]]; then
     project_response="$(curl --silent --show-error --fail-with-body \
@@ -105,7 +104,7 @@ if [[ -z "${DS_API_TOKEN:-}" ]]; then
     DS_PROJECT_CODE="$(RESPONSE="$project_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); assert d.get("code")==0,d; print(d["data"]["code"])')"
   fi
   datasources_response="$(curl --silent --show-error --fail-with-body \
-    -H "sessionId: $ds_session" "$DS_BASE_URL/datasources?pageNo=1&pageSize=20&searchVal=dwlle-trino")"
+    -H "sessionId: $ds_session" "$DS_BASE_URL/datasources?pageNo=1&pageSize=20&searchVal=")"
   DS_TRINO_DATASOURCE_ID="$(RESPONSE="$datasources_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); items=(d.get("data") or {}).get("list",[]); print(next((str(x["id"]) for x in items if x.get("name")=="dwlle-trino"),""))')"
   if [[ -z "$DS_TRINO_DATASOURCE_ID" ]]; then
     datasource_json="$(python3 -c 'import json; print(json.dumps({"type":"TRINO","label":"TRINO","name":"dwlle-trino","note":"dwlle Alpha Trino","host":"trino","port":8080,"principal":"","javaSecurityKrb5Conf":"","loginUserKeytabUsername":"","loginUserKeytabPath":"","mode":"","userName":"dwlle","password":"","database":"","connectType":"","other":{},"endpoint":"","MSIClientId":"","dbUser":"","datawarehouse":""}))')"
