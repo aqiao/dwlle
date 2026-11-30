@@ -72,6 +72,16 @@ class DSRunSnapshot:
     quality_results: tuple[DSQualityResult, ...] = ()
 
 
+@dataclass(frozen=True)
+class DSTaskLog:
+    task_instance_id: int
+    task_name: str
+    state: str
+    started_at: datetime | None
+    finished_at: datetime | None
+    message: str
+
+
 class DolphinSchedulerGateway(Protocol):
     def create_workflow(self, definition: DSWorkflowDefinition) -> int: ...
 
@@ -80,6 +90,8 @@ class DolphinSchedulerGateway(Protocol):
     def set_workflow_schedule(self, workflow_code: int, schedule: str) -> None: ...
 
     def get_workflow_run(self, external_run_id: str) -> DSRunSnapshot: ...
+
+    def get_task_logs(self, external_run_id: str, limit: int = 100) -> list[DSTaskLog]: ...
 
 
 class DolphinSchedulerClient:
@@ -312,6 +324,49 @@ class DolphinSchedulerClient:
                 )
             )
         return tuple(results)
+
+    def get_task_logs(self, external_run_id: str, limit: int = 100) -> list[DSTaskLog]:
+        run_id = self._positive_decimal(external_run_id, "workflow instance ID")
+        if not 1 <= limit <= 100:
+            raise DolphinSchedulerResponseError("Task log limit must be between 1 and 100")
+        query = urlencode({"workflowInstanceId": run_id, "pageNo": 1, "pageSize": limit})
+        page = self._object(
+            self._request(f"projects/{self.project_code}/task-instances?{query}"),
+            "task instance page",
+        )
+        items = page.get("totalList")
+        if not isinstance(items, list):
+            raise DolphinSchedulerResponseError("DolphinScheduler task instance list is invalid")
+
+        logs: list[DSTaskLog] = []
+        for item in items[:limit]:
+            task = self._object(item, "task instance")
+            task_instance_id = self._required_int(task, "id")
+            if task_instance_id <= 0:
+                raise DolphinSchedulerResponseError("DolphinScheduler task instance ID is invalid")
+            task_name = task.get("name", "")
+            state = task.get("state", "")
+            if not isinstance(task_name, str) or not isinstance(state, str):
+                raise DolphinSchedulerResponseError("DolphinScheduler task metadata is invalid")
+            log_query = urlencode(
+                {"taskInstanceId": task_instance_id, "skipLineNum": 0, "limit": 1000}
+            )
+            message = self._request(f"log/detail?{log_query}")
+            if message is None:
+                message = ""
+            if not isinstance(message, str):
+                raise DolphinSchedulerResponseError("DolphinScheduler task log is invalid")
+            logs.append(
+                DSTaskLog(
+                    task_instance_id=task_instance_id,
+                    task_name=task_name,
+                    state=state,
+                    started_at=self._datetime(task.get("startTime")),
+                    finished_at=self._datetime(task.get("endTime")),
+                    message=message,
+                )
+            )
+        return logs
 
     def _generate_task_codes(self, count: int) -> list[int]:
         if count == 0:

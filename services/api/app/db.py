@@ -26,6 +26,15 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    from app.models import data_asset, identity, quality, run, scenario, workflow, workspace  # noqa: F401
+    from app.models import (  # noqa: F401
+        data_asset,
+        diagnosis,
+        identity,
+        quality,
+        run,
+        scenario,
+        workflow,
+        workspace,
+    )
 
     Base.metadata.create_all(bind=engine)

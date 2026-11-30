@@ -7,6 +7,12 @@
       "sha256": "9a4dc15cf68af58e05165cbf0b5de20fbeb8af0f5280cb43568ac9001aef9b4e"
     },
     {
+      "name": "dolphinscheduler",
+      "version": "3.4.3",
+      "url": "https://downloads.apache.org/dolphinscheduler/3.4.3/apache-dolphinscheduler-3.4.3-bin.tar.gz",
+      "sha256": "ce60f2be4985de3aa9e643a2dda6b4b14013f6b853e8b1759e6782425e0dc7da"
+    },
+    {
       "name": "dolphinscheduler-datasource-trino",
       "version": "3.4.3",
       "filename": "dolphinscheduler-datasource-trino-3.4.3-shade.jar",
@@ -19,12 +25,6 @@
       "filename": "dolphinscheduler-task-sql-3.4.3-shade.jar",
       "url": "https://repo1.maven.org/maven2/org/apache/dolphinscheduler/dolphinscheduler-task-sql/3.4.3/dolphinscheduler-task-sql-3.4.3-shade.jar",
       "sha256": "ca914bfbe6dcc76b986aa9dc9e21ce36f747415e5dc477b6b87b91f48c32389e"
-    },
-    {
-      "name": "dolphinscheduler",
-      "version": "3.4.3",
-      "url": "https://downloads.apache.org/dolphinscheduler/3.4.3/apache-dolphinscheduler-3.4.3-bin.tar.gz",
-      "sha256": "ce60f2be4985de3aa9e643a2dda6b4b14013f6b853e8b1759e6782425e0dc7da"
     },
     {
       "name": "seatunnel",
@@ -66,6 +66,20 @@
       "filename": "kubectl-v1.36.0-arm64",
       "url": "https://dl.k8s.io/release/v1.36.0/bin/linux/arm64/kubectl",
       "sha256": "9f9d9c44a7b5264515ac9da5991584e2395bd50662e651132337e7b4d0c56f8f"
+    },
+    {
+      "name": "uv",
+      "version": "0.12.9",
+      "filename": "uv-0.12.9-aarch64-unknown-linux-gnu.tar.gz",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.12.9/uv-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "c36fe17937ff6bd16dc42fc13854b5465999fcab2efe0af559381e945e3c6001"
+    },
+    {
+      "name": "uv",
+      "version": "0.12.9",
+      "filename": "uv-0.12.9-x86_64-unknown-linux-gnu.tar.gz",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.12.9/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "ec7a99cd05e0cd7f80243f135ce1361c76835cb0ee60055d14d20eba8eba1460"
     }
   ],
   "images": [
@@ -119,4 +133,3 @@
     }
   ]
 }
-

@@ -1,17 +1,19 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.clients.bedrock import get_model_provider
 from app.clients.dolphinscheduler import DolphinSchedulerGateway, get_dolphinscheduler_client
 from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
-from app.schemas.diagnosis import DiagnosisRead
+from app.schemas.diagnosis import DiagnosisFeedbackRead, DiagnosisFeedbackUpdate, DiagnosisRead
 from app.schemas.quality import QualityResultRead
-from app.schemas.run import RunRead
+from app.schemas.run import RunLogsRead, RunRead
 from app.services.diagnosis import DiagnosisService
 from app.services.identity import AuditService, AuthorizationService
+from app.services.model import ModelProvider
 from app.services.quality import QualityResultService
 from app.services.run import RunService
 
@@ -115,11 +117,49 @@ def list_quality_results(
     ]
 
 
+@router.get("/runs/{run_id}/logs", response_model=RunLogsRead)
+def get_run_logs(
+    run_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    ds_client: Annotated[DolphinSchedulerGateway, Depends(get_dolphinscheduler_client)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> RunLogsRead:
+    run = AuthorizationService(db).require_run(actor, run_id, Role.VIEWER)
+    return RunService(db, ds_client).logs(run.tenant_id, run_id, limit)
+
+
 @router.get("/runs/{run_id}/diagnosis", response_model=DiagnosisRead)
 def diagnose_run(
     run_id: int,
     actor: CurrentUser,
     db: Annotated[Session, Depends(get_db)],
+    ds_client: Annotated[DolphinSchedulerGateway, Depends(get_dolphinscheduler_client)],
+    model_provider: Annotated[ModelProvider | None, Depends(get_model_provider)],
 ) -> DiagnosisRead:
     run = AuthorizationService(db).require_run(actor, run_id, Role.VIEWER)
-    return DiagnosisService(db).diagnose(run.tenant_id, run_id)
+    return DiagnosisService(db, ds_client, model_provider).diagnose(
+        run.tenant_id, run_id, actor.id
+    )
+
+
+@router.put("/runs/{run_id}/diagnosis/feedback", response_model=DiagnosisFeedbackRead)
+def update_diagnosis_feedback(
+    run_id: int,
+    payload: DiagnosisFeedbackUpdate,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> DiagnosisFeedbackRead:
+    run = AuthorizationService(db).require_run(actor, run_id, Role.VIEWER)
+    feedback = DiagnosisService(db).set_feedback(
+        run.tenant_id, run_id, actor.id, payload.helpful
+    )
+    AuditService(db).record(
+        actor,
+        "diagnosis.feedback",
+        tenant_id=run.tenant_id,
+        workspace_id=run.workspace_id,
+        resource_type="run",
+        resource_id=run.id,
+    )
+    return feedback

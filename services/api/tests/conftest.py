@@ -10,8 +10,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.clients.bedrock import get_model_provider
 from app.clients.dolphinscheduler import (
     DSRunSnapshot,
+    DSTaskLog,
     DSWorkflowDefinition,
     get_dolphinscheduler_client,
 )
@@ -97,6 +99,7 @@ class FakeDolphinScheduler:
         self.run_workflows: dict[str, int] = {}
         self.snapshots: dict[str, DSRunSnapshot] = {}
         self.schedules: dict[int, str] = {}
+        self.logs: dict[str, list[DSTaskLog]] = {}
 
     def create_workflow(self, definition: DSWorkflowDefinition) -> int:
         code = 1000 + len(self.definitions) + 1
@@ -123,6 +126,9 @@ class FakeDolphinScheduler:
             error_summary="",
         )
 
+    def get_task_logs(self, external_run_id: str, limit: int = 100) -> list[DSTaskLog]:
+        return self.logs.get(external_run_id, [])[:limit]
+
 
 @pytest.fixture()
 def ds_client() -> FakeDolphinScheduler:
@@ -148,5 +154,6 @@ def client(
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_dolphinscheduler_client] = lambda: ds_client
     app.dependency_overrides[get_dolphinscheduler_compiler] = lambda: DolphinSchedulerCompiler(1)
+    app.dependency_overrides[get_model_provider] = lambda: None
     with TestClient(app) as test_client:
         yield test_client

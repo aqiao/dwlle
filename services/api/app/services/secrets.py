@@ -1,6 +1,6 @@
 from typing import Protocol, cast
 
-import boto3  # type: ignore[import-untyped]
+import boto3
 
 
 class SecretResolutionError(Exception):
