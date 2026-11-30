@@ -48,6 +48,7 @@ class DSWorkflowDefinition:
     description: str
     nodes: list[DSWorkflowNode]
     edges: list[DSWorkflowEdge]
+    timeout: int = 0
 
 
 @dataclass(frozen=True)
@@ -118,7 +119,7 @@ class DolphinSchedulerClient:
                 "description": definition.description,
                 "globalParams": "[]",
                 "locations": self._json(locations),
-                "timeout": "0",
+                "timeout": str(definition.timeout),
                 "taskRelationJson": self._json(relations),
                 "taskDefinitionJson": self._json(task_definitions),
                 "executionType": "PARALLEL",

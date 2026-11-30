@@ -49,6 +49,52 @@ def test_compile_trino_and_quality_nodes_one_way() -> None:
     assert "not_null quality check failed" in quality_params["sql"]
 
 
+def test_compile_workflow_and_node_timeouts() -> None:
+    definition = WorkflowDefinition.model_validate(
+        {
+            "nodes": [
+                {
+                    "id": "sql",
+                    "type": "trino_sql",
+                    "config": {"sql": "SELECT 1"},
+                    "timeout_seconds": 300,
+                }
+            ],
+            "edges": [],
+            "timeout_seconds": 600,
+        }
+    )
+
+    compiled = DolphinSchedulerCompiler(12).compile(
+        workflow_id=1, version=1, definition=definition
+    )
+
+    assert compiled.timeout == 600
+    task = compiled.nodes[0].task_definition
+    assert task["timeoutFlag"] == "OPEN"
+    assert task["timeoutNotifyStrategy"] == "FAILED"
+    assert task["timeout"] == 5
+
+
+def test_compile_rejects_sub_minute_node_timeout() -> None:
+    definition = WorkflowDefinition.model_validate(
+        {
+            "nodes": [
+                {
+                    "id": "sql",
+                    "type": "trino_sql",
+                    "config": {"sql": "SELECT 1"},
+                    "timeout_seconds": 30,
+                }
+            ],
+            "edges": [],
+        }
+    )
+
+    with pytest.raises(WorkflowCompileError, match="whole minutes"):
+        DolphinSchedulerCompiler(12).compile(workflow_id=1, version=1, definition=definition)
+
+
 def test_compile_rejects_unsupported_node() -> None:
     definition = WorkflowDefinition.model_construct(
         nodes=[WorkflowNode.model_construct(id="legacy", type="postgresql", config={})],

@@ -73,6 +73,7 @@ def make_definition() -> DSWorkflowDefinition:
             DSWorkflowNode("quality", {"name": "quality", "taskParams": "{}"}),
         ],
         edges=[DSWorkflowEdge("sql", "quality")],
+        timeout=600,
     )
 
 
@@ -94,6 +95,7 @@ def test_create_workflow_uses_343_contract_auth_and_timeout(
     assert all(request.get_header("Token") == "ds-secret" for request, _ in calls)
     assert all(timeout == 2.5 for _, timeout in calls)
     create_form = parse_qs(calls[1][0].data.decode())
+    assert create_form["timeout"] == ["600"]
     tasks = json.loads(create_form["taskDefinitionJson"][0])
     relations = json.loads(create_form["taskRelationJson"][0])
     assert [task["code"] for task in tasks] == [101, 102]

@@ -11,6 +11,7 @@ class WorkflowNode(BaseModel):
     type: Literal["trino_sql", "quality_check"]
     name: str = Field(default="", max_length=80)
     config: dict[str, object] = Field(default_factory=dict)
+    timeout_seconds: int | None = Field(default=None, gt=0)
     inputs: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list)
     outputs: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list)
 
@@ -29,6 +30,7 @@ class WorkflowEdge(BaseModel):
 class WorkflowDefinition(BaseModel):
     nodes: list[WorkflowNode] = Field(default_factory=list)
     edges: list[WorkflowEdge] = Field(default_factory=list)
+    timeout_seconds: int | None = Field(default=None, gt=0)
 
 
 class WorkflowCreate(BaseModel):
