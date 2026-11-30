@@ -30,6 +30,7 @@ def init_db() -> None:
         data_asset,
         diagnosis,
         identity,
+        observability,
         quality,
         run,
         scenario,

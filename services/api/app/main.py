@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.alerts import router as alerts_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.data_assets import router as data_assets_router
 from app.api.v1.queries import router as queries_router
@@ -56,6 +57,7 @@ def create_app(run_migrations: bool = True) -> FastAPI:
     app.include_router(workflow_templates_router, prefix=settings.api_v1_prefix)
     app.include_router(runs_router, prefix=settings.api_v1_prefix)
     app.include_router(queries_router, prefix=settings.api_v1_prefix)
+    app.include_router(alerts_router, prefix=settings.api_v1_prefix)
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:

@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     bedrock_region: str = ""
     bedrock_model_id: str = "anthropic.claude-sonnet-5-5"
     bedrock_timeout_seconds: float = Field(default=15, gt=0, le=60)
+    kubernetes_metrics_url: str = ""
+    kubernetes_metrics_token: str = ""
+    kubernetes_metrics_timeout_seconds: float = Field(default=5, gt=0, le=60)
 
     @property
     def oidc_algorithm_list(self) -> list[str]:
