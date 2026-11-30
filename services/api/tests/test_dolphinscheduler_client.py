@@ -328,4 +328,4 @@ def test_run_status_includes_quality_task_outcomes(monkeypatch: pytest.MonkeyPat
         ("quality-2", "row_count", "passed"),
     ]
     assert "task-instances" in calls[1][0].full_url
-    assert "processInstanceId=42" in calls[1][0].full_url
+    assert "workflowInstanceId=42" in calls[1][0].full_url

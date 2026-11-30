@@ -280,7 +280,7 @@ class DolphinSchedulerClient:
         )
 
     def _quality_results(self, run_id: int) -> tuple[DSQualityResult, ...]:
-        query = urlencode({"processInstanceId": run_id, "pageNo": 1, "pageSize": 1000})
+        query = urlencode({"workflowInstanceId": run_id, "pageNo": 1, "pageSize": 1000})
         data = self._object(
             self._request(f"projects/{self.project_code}/task-instances?{query}"),
             "task instance list",
