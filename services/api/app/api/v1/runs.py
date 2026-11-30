@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.clients.dolphinscheduler import DolphinSchedulerGateway, get_dolphinscheduler_client
@@ -8,7 +8,7 @@ from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
 from app.schemas.diagnosis import DiagnosisRead
-from app.schemas.run import RunRead
+from app.schemas.run import RunLogsRead, RunRead
 from app.services.diagnosis import DiagnosisService
 from app.services.identity import AuditService, AuthorizationService
 from app.services.run import RunService
@@ -78,6 +78,18 @@ def sync_run(
         resource_id=run.id,
     )
     return RunRead.model_validate(synced)
+
+
+@router.get("/runs/{run_id}/logs", response_model=RunLogsRead)
+def get_run_logs(
+    run_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    ds_client: Annotated[DolphinSchedulerGateway, Depends(get_dolphinscheduler_client)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> RunLogsRead:
+    run = AuthorizationService(db).require_run(actor, run_id, Role.VIEWER)
+    return RunService(db, ds_client).logs(run.tenant_id, run_id, limit)
 
 
 @router.get("/runs/{run_id}/diagnosis", response_model=DiagnosisRead)

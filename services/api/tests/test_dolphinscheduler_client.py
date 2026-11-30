@@ -153,6 +153,48 @@ def test_run_status_mapping(monkeypatch: pytest.MonkeyPatch, ds_state: str, expe
     assert snapshot.started_at == datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
 
 
+def test_get_task_logs_uses_bounded_task_and_log_apis(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = install_responses(
+        monkeypatch,
+        [
+            FakeResponse(
+                {
+                    "totalList": [
+                        {
+                            "id": 501,
+                            "name": "sql-1",
+                            "state": "FAILURE",
+                            "startTime": "2026-11-30 10:00:00",
+                            "endTime": "2026-11-30 10:01:00",
+                        }
+                    ]
+                }
+            ),
+            FakeResponse("Trino SQL syntax error"),
+        ],
+    )
+
+    logs = make_client().get_task_logs("42", limit=1)
+
+    assert len(logs) == 1
+    assert logs[0].task_instance_id == 501
+    assert logs[0].task_name == "sql-1"
+    assert logs[0].message == "Trino SQL syntax error"
+    assert len(calls) == 2
+    task_url = calls[0][0].full_url
+    assert "/projects/77/task-instances?" in task_url
+    assert "workflowInstanceId=42" in task_url
+    assert "pageSize=1" in task_url
+    log_url = calls[1][0].full_url
+    assert "/log/detail?" in log_url
+    assert "taskInstanceId=501" in log_url
+    assert "skipLineNum=0" in log_url
+    assert "limit=1000" in log_url
+    assert all(request.get_header("Token") == "ds-secret" for request, _ in calls)
+
+
 def test_http_authentication_error_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
     request = Request("http://ds.test/dolphinscheduler")
     install_responses(

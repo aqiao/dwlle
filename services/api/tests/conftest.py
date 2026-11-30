@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.clients.dolphinscheduler import (
     DSRunSnapshot,
+    DSTaskLog,
     DSWorkflowDefinition,
     get_dolphinscheduler_client,
 )
@@ -96,6 +97,7 @@ class FakeDolphinScheduler:
         self.definitions: dict[int, DSWorkflowDefinition] = {}
         self.run_workflows: dict[str, int] = {}
         self.snapshots: dict[str, DSRunSnapshot] = {}
+        self.logs: dict[str, list[DSTaskLog]] = {}
 
     def create_workflow(self, definition: DSWorkflowDefinition) -> int:
         code = 1000 + len(self.definitions) + 1
@@ -118,6 +120,9 @@ class FakeDolphinScheduler:
             finished_at=None,
             error_summary="",
         )
+
+    def get_task_logs(self, external_run_id: str, limit: int = 100) -> list[DSTaskLog]:
+        return self.logs.get(external_run_id, [])[:limit]
 
 
 @pytest.fixture()

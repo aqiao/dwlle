@@ -6,7 +6,8 @@ from app.clients.dolphinscheduler import DolphinSchedulerError, DolphinScheduler
 from app.models.run import Run
 from app.models.workflow import Workflow, WorkflowVersion
 from app.models.workspace import Workspace
-from app.services.redaction import redact_evidence
+from app.schemas.run import RunLogsRead, TaskLogEntry
+from app.services.redaction import redact_evidence, redact_log, redact_text
 
 
 class RunService:
@@ -105,6 +106,44 @@ class RunService:
         self.db.commit()
         self.db.refresh(run)
         return run
+
+    def logs(self, tenant_id: str, run_id: int, limit: int = 100) -> RunLogsRead:
+        run = self.get(tenant_id, run_id)
+        if run.external_run_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Run has no DolphinScheduler instance ID",
+            )
+        if self.ds_client is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="DolphinScheduler log retrieval is not configured",
+            )
+        if not 1 <= limit <= 100:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Log entry limit must be between 1 and 100",
+            )
+        try:
+            entries = self.ds_client.get_task_logs(run.external_run_id, limit)
+        except DolphinSchedulerError as error:
+            raise HTTPException(
+                status_code=error.http_status, detail=error.public_message
+            ) from error
+        return RunLogsRead(
+            run_id=run.id,
+            entries=[
+                TaskLogEntry(
+                    task_instance_id=entry.task_instance_id,
+                    task_name=redact_text(entry.task_name, 120),
+                    state=redact_text(entry.state, 40),
+                    started_at=entry.started_at,
+                    finished_at=entry.finished_at,
+                    message=redact_log(entry.message),
+                )
+                for entry in entries[:limit]
+            ],
+        )
 
     def list_runs(
         self, tenant_id: str, workspace_id: int, workflow_id: int | None = None
