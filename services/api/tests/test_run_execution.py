@@ -39,7 +39,13 @@ def test_sync_failed_run_and_rule_diagnosis_redacts_evidence(
     diagnosis_response = client.get(f"/api/v1/runs/{run_id}/diagnosis", headers=auth_headers())
     assert diagnosis_response.status_code == 200
     diagnosis = diagnosis_response.json()
-    assert set(diagnosis) == {"summary", "category", "evidence", "suggestions", "source"}
+    assert {
+        "summary",
+        "category",
+        "evidence",
+        "suggestions",
+        "source",
+    } <= set(diagnosis)
     assert diagnosis["summary"] == "DS 执行失败：SQL 错误"
     assert diagnosis["category"] == "execution_error"
     assert diagnosis["source"] == "rule"

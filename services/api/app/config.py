@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     trino_catalog: str | None = None
     trino_schema: str | None = None
     trino_timeout_seconds: float = Field(default=30, gt=0, le=300)
+    model_provider: str = "rule"
+    bedrock_region: str = ""
+    bedrock_model_id: str = "anthropic.claude-sonnet-5-5"
+    bedrock_timeout_seconds: float = Field(default=15, gt=0, le=60)
 
     @property
     def oidc_algorithm_list(self) -> list[str]:
