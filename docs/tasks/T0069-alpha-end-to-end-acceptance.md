@@ -1,7 +1,7 @@
 # T0069：Alpha 最小闭环集成与端到端验收
 
-状态：进行中
-日期：2026-11-27
+状态：最小闭环已验收；原计划全量 Alpha P0 未验收
+日期：2026-11-30
 
 ## 目标
 
@@ -182,4 +182,32 @@ npm test
 
 ## T0069 交付说明
 
-待集成完成后填写。
+### 完成内容
+
+- 通过四个独立 worktree 和 coder subagent 并行完成 DataAsset、Workflow/Trino、DS 执行和前端联调，主会话完成契约冻结、代码审查、依赖合并和真实验收。
+- DataAsset 支持 datasource/dataset、三类 Environment 的幂等绑定、SecretRef 引用、内联凭据拒绝和 RBAC/审计。
+- Workflow 支持 `trino_sql` 与 `quality_check/not_null` 的注册表校验、不可变发布、当前 Environment 的 DatasetBinding 解析和单向 DS 编译。
+- DS client 支持 Token、超时、错误处理、手动运行和状态同步；规则诊断提供脱敏摘要、证据和建议，不调用模型。
+- Trino 查询仅允许单条 SELECT/WITH，支持超时、结果行数限制、分页取消和进程内历史。
+- 前端完成真实 Workspace、资产绑定、Workflow 发布与运行、运行同步、规则诊断和 SQL 结果网格；保留范围外原型。
+- 为 Apache DS 二进制补充同版本 Trino datasource 和 SQL task 插件，制品纳入 `versions.json`；单副本 DS 使用 `Recreate`。
+- 新增幂等真实验证脚本和可选浏览器驻留模式，完成成功/失败两条 DS 执行路径及真实浏览器主链路。
+
+### 验收标准核对
+
+- [x] 最小闭环全部 11 项 —— 详见 [T0070 验收报告](T0070-alpha-acceptance-report.md)，包含命令、候选提交和真实证据。
+- [x] 自动质量门禁 —— infra 10 tests、API 91 tests、web 23 tests；双分区 synth 和 ARN 检查通过。
+- [x] 真实成功与失败执行 —— Run `1` 成功，Run `2` 失败并返回规则诊断；重复执行复用映射。
+- [x] 真实浏览器 —— OIDC 登录、Run `3` 创建与同步、诊断展示和 SQL 结果网格通过。
+- [ ] 原计划全量 Alpha P0 —— 未实施或未验收项全部列入 T0070，不做完成声明。
+
+### 偏离任务说明之处
+
+- 按用户确认采用最小闭环，不复刻原 Alpha 全量 P0；AI 仅交付规则摘要。
+- 标准部署入口在本机 `docker load` 阶段超时后，使用已验证镜像定向完成 Kubernetes 修复；完整重复部署未验收。
+- 真实验收覆盖 SELECT 和质量检查，未实测 CTAS、真实第二租户浏览器隔离、干净账号恢复矩阵或真实引擎超时。
+
+### 发现的问题 / 需要设计方决定的事
+
+- 不能将本候选直接标记为 `v1.0.0-alpha.1`。后续必须优先复验标准部署入口，并补齐 T0070 所列原 P0 未验收项。
+- 当前查询历史为进程内实现，真实诊断仅为 DS 实例级摘要；生产化仍需持久历史、任务日志和完整诊断上下文。
