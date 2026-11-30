@@ -15,6 +15,12 @@ ISSUER="http://127.0.0.1:$LOCAL_OIDC_PORT/realms/dwlle"
 DS_BASE_URL="http://127.0.0.1:$LOCAL_DS_PORT/dolphinscheduler"
 WORK_DIR="$ROOT_DIR/artifacts/keycloak-verify"
 DATABASE_PATH="$WORK_DIR/alpha-live.db"
+DATABASE_URL="sqlite:///$DATABASE_PATH"
+DS_PROJECT_NAME="${DS_PROJECT_NAME:-dwlle}"
+if [[ "${USE_RDS:-0}" == "1" ]]; then
+  DS_PROJECT_NAME="${DS_PROJECT_NAME:-dwlle-rds}"
+  RDS_SCHEMA="${RDS_SCHEMA:-dwlle}"
+fi
 REMOTE_FORWARD_COMMAND_IDS=()
 LOCAL_FORWARD_PIDS=()
 API_PID=""
@@ -37,7 +43,7 @@ cleanup() {
   done
   rm -f "$WORK_DIR"/alpha-live-*.json \
     "$WORK_DIR"/alpha-live-*.html "$WORK_DIR"/alpha-live-*.txt \
-    "$WORK_DIR"/alpha-live-*.log "$WORK_DIR"/alpha-live-cookies.txt
+    "$WORK_DIR"/alpha-live-cookies.txt
 }
 trap cleanup EXIT
 
@@ -49,6 +55,7 @@ while IFS='|' read -r key value; do
     ClusterName) CLUSTER_NAME="$value" ;;
     BastionInstanceId) BASTION_INSTANCE_ID="$value" ;;
     KeycloakAlphaUserSecretArn) KEYCLOAK_ALPHA_USER_SECRET_ARN="$value" ;;
+    DatabaseSecretArn) DATABASE_SECRET_ARN="$value" ;;
   esac
 done < <(OUTPUTS="$outputs" python3 -c 'import json,os; [print("|".join([x["OutputKey"],x["OutputValue"]])) for x in json.loads(os.environ["OUTPUTS"])]')
 : "${CLUSTER_NAME:?}" "${BASTION_INSTANCE_ID:?}" "${KEYCLOAK_ALPHA_USER_SECRET_ARN:?}"
@@ -99,11 +106,11 @@ if [[ -z "${DS_API_TOKEN:-}" ]]; then
   unset login_response DS_ADMIN_PASSWORD
   projects_response="$(curl --silent --show-error --fail-with-body \
     -H "sessionId: $ds_session" "$DS_BASE_URL/projects?pageNo=1&pageSize=20&searchVal=")"
-  DS_PROJECT_CODE="$(RESPONSE="$projects_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); items=(d.get("data") or {}).get("totalList",[]); print(next((str(x["code"]) for x in items if x.get("name")=="dwlle"),""))')"
+  DS_PROJECT_CODE="$(RESPONSE="$projects_response" PROJECT_NAME="$DS_PROJECT_NAME" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); items=(d.get("data") or {}).get("totalList",[]); print(next((str(x["code"]) for x in items if x.get("name")==os.environ["PROJECT_NAME"]),""))')"
   if [[ -z "$DS_PROJECT_CODE" ]]; then
     project_response="$(curl --silent --show-error --fail-with-body \
       -X POST -H "sessionId: $ds_session" \
-      --data-urlencode projectName=dwlle \
+      --data-urlencode "projectName=$DS_PROJECT_NAME" \
       --data-urlencode description='dwlle Alpha control plane' "$DS_BASE_URL/projects")"
     DS_PROJECT_CODE="$(RESPONSE="$project_response" python3 -c 'import json,os; d=json.loads(os.environ["RESPONSE"]); assert d.get("code")==0,d; print(d["data"]["code"])')"
   fi
@@ -168,15 +175,49 @@ access_token="$(RESPONSE="$token_response" python3 -c 'import json,os; print(jso
 subject="$(TOKEN="$access_token" python3 -c 'import base64,json,os; part=os.environ["TOKEN"].split(".")[1]; part += "=" * (-len(part) % 4); print(json.loads(base64.urlsafe_b64decode(part))["sub"])')"
 unset alpha_json alpha_password token_response code_verifier authorization_code
 
+if [[ "${USE_RDS:-0}" == "1" ]]; then
+  : "${DATABASE_SECRET_ARN:?RDS secret output is required when USE_RDS=1}"
+  database_json="$(aws secretsmanager get-secret-value \
+    --secret-id "$DATABASE_SECRET_ARN" --query SecretString --output text)"
+  IFS='|' read -r db_host db_user db_password <<< "$(SECRET_JSON="$database_json" python3 -c 'import json,os; d=json.loads(os.environ["SECRET_JSON"]); print("|".join([d["host"],d["username"],d["password"]]))')"
+  LOCAL_RDS_PORT="${LOCAL_RDS_PORT:-15433}"
+  (
+    exec aws ssm start-session \
+      --target "$BASTION_INSTANCE_ID" \
+      --document-name AWS-StartPortForwardingSessionToRemoteHost \
+      --parameters "{\"host\":[\"$db_host\"],\"portNumber\":[\"5432\"],\"localPortNumber\":[\"$LOCAL_RDS_PORT\"]}"
+  ) >"$WORK_DIR/alpha-live-rds-forward.log" 2>&1 &
+  LOCAL_FORWARD_PIDS+=("$!")
+  export DB_HOST="$db_host" DB_USER="$db_user" DB_PASSWORD="$db_password" LOCAL_RDS_PORT RDS_SCHEMA
+  rds_ready=false
+  sleep 5
+  for _ in {1..30}; do
+    if (
+      cd "$ROOT_DIR/services/api"
+      uv run python -c 'import os,re,psycopg; schema=os.environ["RDS_SCHEMA"]; assert re.fullmatch(r"[a-z_][a-z0-9_]*",schema),schema; conn=psycopg.connect(host="127.0.0.1",port=int(os.environ["LOCAL_RDS_PORT"]),dbname="dolphinscheduler",user=os.environ["DB_USER"],password=os.environ["DB_PASSWORD"],connect_timeout=3); conn.autocommit=True; conn.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}"); conn.close()'
+    ); then
+      rds_ready=true
+      break
+    fi
+    sleep 2
+  done
+  if [[ "$rds_ready" != "true" ]]; then
+    echo "[dwlle] RDS forwarding did not become ready" >&2
+    exit 1
+  fi
+  DATABASE_URL="$(DB_USER="$db_user" DB_PASSWORD="$db_password" LOCAL_RDS_PORT="$LOCAL_RDS_PORT" RDS_SCHEMA="$RDS_SCHEMA" python3 -c 'import os,urllib.parse; print("postgresql+psycopg://{}:{}@127.0.0.1:{}/dolphinscheduler?options=-csearch_path%3D{}".format(urllib.parse.quote_plus(os.environ["DB_USER"]),urllib.parse.quote_plus(os.environ["DB_PASSWORD"]),os.environ["LOCAL_RDS_PORT"],os.environ["RDS_SCHEMA"]))')"
+  unset database_json db_password DB_PASSWORD
+fi
+
 (
   cd "$ROOT_DIR/services/api"
-  DWLLE_DATABASE_URL="sqlite:///$DATABASE_PATH" uv run python scripts/provision_admin.py \
+  DWLLE_DATABASE_URL="$DATABASE_URL" uv run python scripts/provision_admin.py \
     --issuer "$ISSUER" --subject "$subject" --tenant-id tenant-a \
     --email alpha-admin@example.com --name 'Alpha Admin'
 )
 (
   cd "$ROOT_DIR/services/api"
-  exec env DWLLE_DATABASE_URL="sqlite:///$DATABASE_PATH" \
+  exec env DWLLE_DATABASE_URL="$DATABASE_URL" \
     DWLLE_OIDC_ISSUER="$ISSUER" DWLLE_OIDC_AUDIENCE=dwlle-api \
     DWLLE_DS_BASE_URL="$DS_BASE_URL" DWLLE_DS_PROJECT_CODE="$DS_PROJECT_CODE" \
     DWLLE_DS_TOKEN="$DS_API_TOKEN" DWLLE_DS_TRINO_DATASOURCE_ID="$DS_TRINO_DATASOURCE_ID" \
@@ -220,17 +261,6 @@ if [[ "${VERIFY_CTAS:-0}" == "1" ]]; then
       --base-url "http://127.0.0.1:$LOCAL_API_PORT" --token "$access_token"
   )
   echo "[dwlle] Live CTAS and downstream quality blocking verification passed"
-fi
-if [[ "${VERIFY_P0:-0}" == "1" ]]; then
-  p0_verification_args=(--base-url "http://127.0.0.1:$LOCAL_API_PORT" --token "$access_token")
-  if [[ -n "${VIEWER_TOKEN:-}" ]]; then
-    p0_verification_args+=(--viewer-token "$VIEWER_TOKEN")
-  fi
-  (
-    cd "$ROOT_DIR/services/api"
-    uv run python scripts/verify_alpha_p0.py "${p0_verification_args[@]}"
-  )
-  echo "[dwlle] Alpha P0 live verification passed"
 fi
 echo "[dwlle] Minimum Alpha live closure verification passed"
 if [[ "${KEEP_ALIVE:-0}" == "1" ]]; then

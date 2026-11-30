@@ -162,8 +162,10 @@ def test_manual_takes_only_online_schedule_offline(monkeypatch: pytest.MonkeyPat
     make_client().set_workflow_schedule(9001, "manual")
 
     assert len(calls) == 2
-    assert calls[1][0].get_method() == "POST"
-    assert calls[1][0].full_url.endswith("/projects/77/schedules/8/offline")
+    assert calls[1][0].get_method() == "PUT"
+    assert calls[1][0].full_url.endswith("/projects/77/schedules/8")
+    form = parse_qs(calls[1][0].data.decode())
+    assert form["releaseState"] == ["OFFLINE"]
 
 
 def test_start_workflow_uses_instance_api_and_failure_end(
