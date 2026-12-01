@@ -182,6 +182,11 @@ export class DwlleBaseStack extends cdk.Stack {
               },
               {
                 apiGroups: [""],
+                resources: ["serviceaccounts/token"],
+                verbs: ["create"],
+              },
+              {
+                apiGroups: [""],
                 resources: [
                   "configmaps",
                   "pods",
