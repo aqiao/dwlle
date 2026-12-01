@@ -501,7 +501,7 @@ def verify_quotas(
     )
     restricted_values: JsonObject = {
         "max_concurrent_runs": 1,
-        "query_timeout_seconds": 1,
+        "query_timeout_seconds": 10,
         "max_result_rows": 1,
         "max_scan_bytes": 1,
     }
@@ -521,6 +521,12 @@ def verify_quotas(
         ):
             raise VerificationError(f"Workspace query result limit was not enforced: {limited}")
 
+        _request(
+            live,
+            "PUT",
+            f"/workspaces/{workspace_id}/quota",
+            {**restricted_values, "query_timeout_seconds": 1},
+        )
         timed_out = _query(live, workspace_id, SLOW_SQL, max_rows=1)
         timeout_summary = _string(timed_out.get("error_summary"), "query error summary").lower()
         if timed_out.get("status") != "failed" or not any(
@@ -529,6 +535,12 @@ def verify_quotas(
         ):
             raise VerificationError("Short workspace query timeout was not enforced")
 
+        _request(
+            live,
+            "PUT",
+            f"/workspaces/{workspace_id}/quota",
+            {**restricted_values, "query_timeout_seconds": 10},
+        )
         scan_limited = _query(live, workspace_id, scan_sql, max_rows=1)
         if (
             scan_limited.get("status") != "failed"
@@ -536,7 +548,9 @@ def verify_quotas(
             != "Workspace scan byte quota exceeded after query execution"
             or scan_limited.get("rows") != []
         ):
-            raise VerificationError("Post-query scan limit was not enforced with real scan stats")
+            raise VerificationError(
+                f"Post-query scan limit was not enforced with real scan stats: {scan_limited}"
+            )
 
         first_run = _request(live, "POST", f"/workflows/{slow_workflow_id}/runs", {})
         first_run_id = _integer(first_run.get("id"), "run id")
