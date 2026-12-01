@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     kubernetes_metrics_url: str = ""
     kubernetes_metrics_token: str = ""
     kubernetes_metrics_timeout_seconds: float = Field(default=5, gt=0, le=60)
+    kubernetes_metrics_verify_tls: bool = True
 
     @property
     def oidc_algorithm_list(self) -> list[str]:

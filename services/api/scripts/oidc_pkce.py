@@ -5,10 +5,23 @@ import html
 import json
 import re
 import secrets
-from http.cookiejar import CookieJar
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlparse
-from urllib.request import HTTPCookieProcessor, Request, build_opener
+from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, Request, build_opener
+
+
+class NoRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        req: Request,
+        fp: object,
+        code: int,
+        msg: str,
+        headers: object,
+        newurl: str,
+    ) -> Request | None:
+        return None
 
 
 def encode_token_segment(segment: str) -> dict[str, object]:
@@ -27,7 +40,12 @@ def main() -> None:
     parser.add_argument("--redirect-uri", default="http://127.0.0.1:5173")
     args = parser.parse_args()
 
-    opener = build_opener(HTTPCookieProcessor(CookieJar()))
+    opener = build_opener(
+        HTTPCookieProcessor(
+            CookieJar(policy=DefaultCookiePolicy(secure_protocols=("https", "wss", "http")))
+        ),
+        NoRedirectHandler(),
+    )
     verifier = secrets.token_urlsafe(64)
     challenge = (
         base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -60,8 +78,13 @@ def main() -> None:
         with opener.open(request, timeout=30) as response:
             location = response.headers.get("Location", "")
     except HTTPError as error:
-        detail = error.read().decode(errors="replace")[:500]
-        raise RuntimeError(f"OIDC login form failed ({error.code}): {detail}") from error
+        if 300 <= error.code < 400:
+            location = error.headers.get("Location", "")
+        else:
+            content = error.read().decode(errors="replace")
+            text = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", content)))
+            detail = text.strip()[-500:]
+            raise RuntimeError(f"OIDC login form failed ({error.code}): {detail}") from error
     query = parse_qs(urlparse(location).query)
     if query.get("state") != [state] or "code" not in query:
         raise RuntimeError("OIDC authorization state or code is invalid")
