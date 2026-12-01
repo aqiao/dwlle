@@ -31,7 +31,7 @@ spec:
             - name: DATABASE
               value: postgresql
             - name: SPRING_DATASOURCE_URL
-              value: jdbc:postgresql://$(RDS_HOST):5432/dolphinscheduler
+              value: jdbc:postgresql://$(RDS_HOST):5432/dolphinscheduler?stringtype=unspecified
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -60,7 +60,7 @@ spec:
             - name: DATABASE
               value: postgresql
             - name: SPRING_DATASOURCE_URL
-              value: jdbc:postgresql://$(RDS_HOST):5432/dolphinscheduler
+              value: jdbc:postgresql://$(RDS_HOST):5432/dolphinscheduler?stringtype=unspecified
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -75,6 +75,8 @@ spec:
               value: org.postgresql.Driver
             - name: SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT
               value: org.hibernate.dialect.PostgreSQLDialect
+            - name: SPRING_QUARTZ_PROPERTIES_ORG_QUARTZ_JOBSTORE_DRIVERDELEGATECLASS
+              value: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
             - name: JAVA_OPTS
               value: -server -Xms1g -Xmx1g -XX:+IgnoreUnrecognizedVMOptions
           resources:

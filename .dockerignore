@@ -8,3 +8,4 @@ artifacts/*
 !artifacts/dolphinscheduler-3.4.3
 !artifacts/dolphinscheduler-datasource-trino-3.4.3-shade.jar
 !artifacts/dolphinscheduler-task-sql-3.4.3-shade.jar
+!artifacts/postgresql-jdbc-42.7.8.jar

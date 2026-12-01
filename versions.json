@@ -54,6 +54,13 @@
       "sha256": "70b65eaec096450921c600c426fe407325332fab441769a51900569f5c83dbc5"
     },
     {
+      "name": "postgresql-jdbc-ds",
+      "version": "42.7.8",
+      "filename": "postgresql-jdbc-42.7.8.jar",
+      "url": "https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.8/postgresql-42.7.8.jar",
+      "sha256": "2a32a9dcbc42d67a50ad3a0de5efd102c8d2be46720045f2cbd6689f160ab7c7"
+    },
+    {
       "name": "keycloak",
       "version": "26.8.1",
       "filename": "keycloak-26.8.1.tar.gz",
@@ -133,3 +140,4 @@
     }
   ]
 }
+

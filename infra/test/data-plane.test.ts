@@ -91,6 +91,7 @@ describe("data plane deployment inputs", () => {
     expect(dockerfile).toContain(
       "artifacts/dolphinscheduler-task-sql-3.4.3-shade.jar",
     );
+    expect(dockerfile).toContain("artifacts/postgresql-jdbc-42.7.8.jar");
     for (const server of ["api-server", "worker-server", "standalone-server"]) {
       expect(dockerfile).toContain(server);
     }
