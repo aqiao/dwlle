@@ -1,9 +1,10 @@
-from typing import Annotated
+from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.clients.kubernetes_metrics import get_kubernetes_metrics_provider
+from app.config import settings
 from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
@@ -12,8 +13,20 @@ from app.schemas.workspace import Environment
 from app.services.alert import AlertService
 from app.services.identity import AuditService, AuthorizationService
 from app.services.kubernetes_metrics import KubernetesMetricsProvider
+from app.services.table_metrics import TableMetricsProvider, TrinoTableMetricsProvider
+from app.services.trino import TrinoClientProtocol
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
+
+
+def get_table_metrics_provider(
+    request: Request, db: Annotated[Session, Depends(get_db)]
+) -> TableMetricsProvider:
+    return TrinoTableMetricsProvider(
+        db,
+        cast(TrinoClientProtocol, request.app.state.trino_read_client),
+        timeout_seconds=settings.trino_timeout_seconds,
+    )
 
 
 @router.get("", response_model=list[AlertRead])
@@ -36,6 +49,7 @@ def evaluate_alerts(
     metrics_provider: Annotated[
         KubernetesMetricsProvider, Depends(get_kubernetes_metrics_provider)
     ],
+    table_metrics_provider: Annotated[TableMetricsProvider, Depends(get_table_metrics_provider)],
 ) -> list[AlertRead]:
     workspace = AuthorizationService(db).require_workspace(
         actor, payload.workspace_id, Role.DEVELOPER
@@ -46,6 +60,7 @@ def evaluate_alerts(
         workspace.id,
         environment,
         metrics_provider,
+        table_metrics_provider,
     )
     AuditService(db).record(
         actor,
