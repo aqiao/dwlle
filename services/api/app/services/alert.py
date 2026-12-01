@@ -12,6 +12,7 @@ from app.models.workspace import Workspace
 from app.schemas.observability import AlertType
 from app.services.infrastructure_binding import InfrastructureBindingService
 from app.services.kubernetes_metrics import KubernetesMetricsError, KubernetesMetricsProvider
+from app.services.table_metrics import TableMetricsProvider
 
 
 class AlertService:
@@ -40,6 +41,7 @@ class AlertService:
         workspace_id: int,
         environment: str,
         metrics_provider: KubernetesMetricsProvider,
+        table_metrics_provider: TableMetricsProvider | None = None,
     ) -> list[Alert]:
         workspace = self.db.get(Workspace, workspace_id)
         if workspace is None or workspace.tenant_id != tenant_id:
@@ -157,6 +159,15 @@ class AlertService:
         )
         for result in quality_results:
             row_count = self._observed_row_count(result.observed_value)
+            if row_count is None and table_metrics_provider is not None:
+                try:
+                    row_count = table_metrics_provider.row_count(
+                        result.dataset_asset_id, environment
+                    )
+                except HTTPException as error:
+                    if error.status_code in {404, 422}:
+                        continue
+                    raise
             if row_count is None or row_count >= binding.row_count_threshold:
                 continue
             alerts.append(
