@@ -14,8 +14,8 @@ LOG_SENTINEL = "alpha-p0-do-not-emit-7f3c"
 FAILING_SQL = f"SELECT CAST('password={LOG_SENTINEL}' AS INTEGER)"
 SLOW_SQL = (
     "SELECT COUNT(*) FROM ("
-    "SELECT a.id FROM UNNEST(SEQUENCE(1, 10000)) AS a(id) "
-    "CROSS JOIN UNNEST(SEQUENCE(1, 10000)) AS b(id)"
+    "SELECT a.id FROM UNNEST(SEQUENCE(1, 2000)) AS a(id) "
+    "CROSS JOIN UNNEST(SEQUENCE(1, 2000)) AS b(id)"
     ") AS crossed"
 )
 RESULT_ROWS_SQL = "SELECT * FROM UNNEST(SEQUENCE(1, 3)) AS t(id)"
@@ -519,7 +519,7 @@ def verify_quotas(
             or limited.get("row_count") != 1
             or limited.get("rows") != [[1]]
         ):
-            raise VerificationError("Workspace query result limit was not enforced")
+            raise VerificationError(f"Workspace query result limit was not enforced: {limited}")
 
         timed_out = _query(live, workspace_id, SLOW_SQL, max_rows=1)
         timeout_summary = _string(timed_out.get("error_summary"), "query error summary").lower()
