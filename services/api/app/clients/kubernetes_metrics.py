@@ -25,8 +25,10 @@ class HTTPKubernetesMetricsProvider:
         token: str = "",
         timeout_seconds: float = 5.0,
         verify_tls: bool = True,
+        pods_url_template: str = "",
     ) -> None:
         self.url_template = url_template
+        self.pods_url_template = pods_url_template
         self.token = token
         self.timeout_seconds = timeout_seconds
         self._ssl_context = None if verify_tls else ssl._create_unverified_context()
@@ -93,14 +95,63 @@ class HTTPKubernetesMetricsProvider:
             )
         data = cast(dict[str, object], payload)
         if isinstance(data.get("items"), list):
-            return self._pod_metrics(cast(list[object], data["items"]))
+            pod_specs = self._pod_specs(namespace) if self.pods_url_template else []
+            return self._pod_metrics(cast(list[object], data["items"]), pod_specs)
         return KubernetesMetrics(
             cpu_percent=self._percent(data.get("cpu_percent"), "cpu_percent"),
             memory_percent=self._percent(data.get("memory_percent"), "memory_percent"),
         )
 
+    def _pod_specs(self, namespace: str) -> list[object]:
+        url = self.pods_url_template.format(namespace=quote(namespace, safe=""))
+        headers = {"Accept": "application/json"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        request = Request(url, headers=headers, method="GET")
+        try:
+            if self._ssl_context is None:
+                response_context = urlopen(request, timeout=self.timeout_seconds)
+            else:
+                response_context = urlopen(
+                    request, timeout=self.timeout_seconds, context=self._ssl_context
+                )
+            with response_context as response:
+                raw = response.read(2_000_001)
+        except HTTPError as error:
+            raise KubernetesMetricsResponseError(
+                f"Kubernetes pod spec request failed with HTTP {error.code}"
+            ) from error
+        except TimeoutError as error:
+            raise KubernetesMetricsUnavailableError("Kubernetes pod specs timed out") from error
+        except URLError as error:
+            raise KubernetesMetricsUnavailableError(
+                "Kubernetes pod specs are unavailable"
+            ) from error
+        if len(raw) > 2_000_000:
+            raise KubernetesMetricsResponseError("Kubernetes pod specs are too large")
+        try:
+            payload = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise KubernetesMetricsResponseError("Kubernetes pod specs are invalid") from error
+        if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
+            raise KubernetesMetricsResponseError("Kubernetes pod specs are invalid")
+        return cast(list[object], payload["items"])
+
     @classmethod
-    def _pod_metrics(cls, items: list[object]) -> KubernetesMetrics:
+    def _pod_metrics(cls, items: list[object], specs: list[object]) -> KubernetesMetrics:
+        resource_by_container: dict[str, dict[str, object]] = {}
+        for spec in specs:
+            if not isinstance(spec, dict):
+                continue
+            metadata = spec.get("metadata")
+            pod_spec = spec.get("spec")
+            if not isinstance(metadata, dict) or not isinstance(pod_spec, dict):
+                continue
+            for container in pod_spec.get("containers", []):
+                if isinstance(container, dict) and isinstance(container.get("name"), str):
+                    resources = container.get("resources")
+                    if isinstance(resources, dict):
+                        resource_by_container[container["name"]] = resources
         cpu_usage = 0.0
         memory_usage = 0
         cpu_limit = 0.0
@@ -115,11 +166,14 @@ class HTTPKubernetesMetricsProvider:
                 if not isinstance(container, dict):
                     raise KubernetesMetricsResponseError("Kubernetes container metrics are invalid")
                 usage = container.get("usage")
-                resources = container.get("resources")
-                if not isinstance(usage, dict) or not isinstance(resources, dict):
+                if not isinstance(usage, dict):
                     raise KubernetesMetricsResponseError("Kubernetes resource usage is invalid")
                 cpu_usage += cls._cpu_cores(usage.get("cpu"))
                 memory_usage += cls._memory_bytes(usage.get("memory"))
+                resources = container.get("resources")
+                if not isinstance(resources, dict):
+                    name = container.get("name")
+                    resources = resource_by_container.get(name if isinstance(name, str) else "", {})
                 limits = resources.get("limits")
                 requests = resources.get("requests")
                 limits_or_requests = limits if isinstance(limits, dict) else requests
@@ -179,4 +233,5 @@ def get_kubernetes_metrics_provider() -> KubernetesMetricsProvider:
         token=settings.kubernetes_metrics_token,
         timeout_seconds=settings.kubernetes_metrics_timeout_seconds,
         verify_tls=settings.kubernetes_metrics_verify_tls,
+        pods_url_template=settings.kubernetes_pods_url,
     )
