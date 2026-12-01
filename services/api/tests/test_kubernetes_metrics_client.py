@@ -37,12 +37,33 @@ def test_reads_standard_pod_metrics_and_computes_limits(
             }
         ]
     }
-    monkeypatch.setattr(
-        "app.clients.kubernetes_metrics.urlopen", lambda *_args, **_kwargs: FakeResponse(payload)
-    )
+    spec = {
+        "items": [
+            {
+                "spec": {
+                    "containers": [
+                        {
+                            "name": "dolphinscheduler",
+                            "resources": {
+                                "requests": {"cpu": "500m", "memory": "1536Mi"},
+                                "limits": {"cpu": "2", "memory": "2560Mi"},
+                            },
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+
+    def fake_urlopen(request: object, **_kwargs: object) -> FakeResponse:
+        url = getattr(request, "full_url", "")
+        return FakeResponse(spec if "/api/v1/" in url else payload)
+
+    monkeypatch.setattr("app.clients.kubernetes_metrics.urlopen", fake_urlopen)
     provider = HTTPKubernetesMetricsProvider(
         url_template="https://127.0.0.1:10443/apis/metrics.k8s.io/v1beta1/namespaces/{namespace}/pods",
         verify_tls=False,
+        pods_url_template="https://127.0.0.1:10443/api/v1/namespaces/{namespace}/pods",
     )
 
     metrics = provider.get_environment_metrics("dwlle")
