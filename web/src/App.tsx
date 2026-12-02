@@ -41,10 +41,10 @@ function AuthenticatedApp() {
       content = <Solutions onNotify={notify} />
       break
     case 'scenario-templates':
-      content = <TemplateMarket kind="scenario" onNotify={notify} />
+      content = <TemplateMarket kind="scenario" onOpenWorkflow={openWorkflow} onNotify={notify} />
       break
     case 'workflow-templates':
-      content = <TemplateMarket kind="workflow" onNotify={notify} />
+      content = <TemplateMarket kind="workflow" onOpenWorkflow={openWorkflow} onNotify={notify} />
       break
     case 'installed':
       content = <Installed onOpenWorkspace={() => setPage('scenarios')} onNotify={notify} />

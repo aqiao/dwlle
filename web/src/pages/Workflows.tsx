@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createRun, createWorkflow, getErrorMessage, listWorkflows, type Workflow } from '../api/client'
+import { hasWorkspaceRole } from '../auth/roles'
+import { useAuth } from '../auth/useAuth'
 import { Icon } from '../components/Icon'
 import { Button, Card, PageHeader, StatusBadge, Tag } from '../components/UI'
 import { useWorkspace } from '../workspace/useWorkspace'
@@ -17,6 +19,8 @@ const workflowStatus = {
 
 export function Workflows({ onOpen, onNotify }: WorkflowsProps) {
   const { workspaceId, currentWorkspace, environment, loading: workspaceLoading } = useWorkspace()
+  const { user } = useAuth()
+  const canEdit = hasWorkspaceRole(user, currentWorkspace, 'Developer')
   const loadSequence = useRef(0)
   const [items, setItems] = useState<Workflow[]>([])
   const [loading, setLoading] = useState(false)
@@ -59,7 +63,7 @@ export function Workflows({ onOpen, onNotify }: WorkflowsProps) {
 
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!workspaceId) return
+    if (!workspaceId || !canEdit) return
     const form = new FormData(event.currentTarget)
     setCreating(true)
     setCreateError('')
@@ -84,6 +88,7 @@ export function Workflows({ onOpen, onNotify }: WorkflowsProps) {
   }
 
   const run = async (workflow: Workflow) => {
+    if (!canEdit) return
     setRunningId(workflow.id)
     setActionError('')
     try {
@@ -102,7 +107,7 @@ export function Workflows({ onOpen, onNotify }: WorkflowsProps) {
         eyebrow="日常工作"
         title="工作流"
         description="在当前工作空间创建、编辑、发布并手动运行 Trino SQL 与质量检查工作流。"
-        actions={<><Button icon="refresh" onClick={() => { void load() }} disabled={!workspaceId || loading}>刷新</Button><Button variant="primary" icon="plus" onClick={() => { setShowCreate(!showCreate); setCreateError('') }} disabled={!workspaceId}>新建工作流</Button></>}
+        actions={<><Button icon="refresh" onClick={() => { void load() }} disabled={!workspaceId || loading}>刷新</Button><Button variant="primary" icon="plus" onClick={() => { setShowCreate(!showCreate); setCreateError('') }} disabled={!workspaceId || !canEdit}>新建工作流</Button></>}
       />
       {showCreate && <Card className="integration-form-card"><form className="integration-form" onSubmit={create}>
         <div className="section-heading"><div><h2>创建工作流</h2><p>{currentWorkspace?.name} · 初始环境 {environment} · 仅手动运行</p></div></div>
@@ -121,8 +126,8 @@ export function Workflows({ onOpen, onNotify }: WorkflowsProps) {
             return <tr key={workflow.id}>
               <td><button className="workflow-name-cell" onClick={() => onOpen(workflow.id)}><span className="workflow-list-icon"><Icon name="workflow" size={19} /></span><span><strong>{workflow.name}</strong><small>{workflow.description || workflow.workflow_key}</small><span className="tag-row"><Tag>ID {workflow.id}</Tag></span></span></button></td>
               <td><StatusBadge status={status.status} label={status.label} /></td>
-              <td>{workflow.environment}</td><td>{workflow.owner || '—'}</td><td>{workflow.current_version > 0 ? `v${workflow.current_version}` : '未发布'}</td><td>手动</td>
-              <td><div className="row-actions"><Button size="small" icon="play" disabled={workflow.current_version === 0 || runningId === workflow.id} onClick={() => { void run(workflow) }}>{runningId === workflow.id ? '创建中…' : '运行'}</Button><Button size="small" onClick={() => onOpen(workflow.id)}>编辑</Button></div></td>
+              <td>{workflow.environment}</td><td>{workflow.owner || '—'}</td><td>{workflow.current_version > 0 ? `v${workflow.current_version}` : '未发布'}</td><td>{workflow.schedule === 'manual' ? '手动（已停用调度）' : workflow.schedule}</td>
+              <td><div className="row-actions"><Button size="small" icon="play" disabled={!canEdit || workflow.current_version === 0 || runningId === workflow.id} onClick={() => { void run(workflow) }}>{runningId === workflow.id ? '创建中…' : '运行'}</Button><Button size="small" onClick={() => onOpen(workflow.id)}>编辑</Button></div></td>
             </tr>
           })}
         </tbody></table></div>}
