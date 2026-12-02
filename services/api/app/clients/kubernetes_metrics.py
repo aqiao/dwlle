@@ -194,11 +194,12 @@ class HTTPKubernetesMetricsProvider:
             raise KubernetesMetricsResponseError("Kubernetes CPU quantity is invalid")
         if isinstance(value, (int, float)):
             return float(value)
-        match = re.fullmatch(r"(\d+(?:\.\d+)?)(m?)", value)
+        match = re.fullmatch(r"(\d+(?:\.\d+)?)([num]?)", value)
         if match is None:
             raise KubernetesMetricsResponseError("Kubernetes CPU quantity is invalid")
         cores = float(match.group(1))
-        return cores / 1000 if match.group(2) == "m" else cores
+        multiplier = {"n": 1e-9, "u": 1e-6, "m": 1e-3, "": 1.0}
+        return cores * multiplier[match.group(2)]
 
     @staticmethod
     def _memory_bytes(value: object) -> int:

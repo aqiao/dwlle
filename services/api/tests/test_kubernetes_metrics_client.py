@@ -27,7 +27,7 @@ def test_reads_standard_pod_metrics_and_computes_limits(
             {
                 "containers": [
                     {
-                        "usage": {"cpu": "14m", "memory": "789Mi"},
+                        "usage": {"cpu": "10216339n", "memory": "789Mi"},
                         "resources": {
                             "requests": {"cpu": "500m", "memory": "1536Mi"},
                             "limits": {"cpu": "2", "memory": "2560Mi"},
@@ -68,7 +68,7 @@ def test_reads_standard_pod_metrics_and_computes_limits(
 
     metrics = provider.get_environment_metrics("dwlle")
 
-    assert metrics.cpu_percent == pytest.approx(0.7)
+    assert metrics.cpu_percent == pytest.approx(0.010216339 / 2 * 100)
     assert metrics.memory_percent == pytest.approx(789 / 2560 * 100)
 
 
