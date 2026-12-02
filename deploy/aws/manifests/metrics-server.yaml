@@ -78,6 +78,28 @@ subjects:
     name: data-plane
     namespace: dwlle
 ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dwlle-data-plane-pod-reader
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dwlle-data-plane-pod-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dwlle-data-plane-pod-reader
+subjects:
+  - kind: ServiceAccount
+    name: data-plane
+    namespace: dwlle
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
