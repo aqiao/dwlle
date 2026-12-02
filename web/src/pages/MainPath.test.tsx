@@ -287,7 +287,7 @@ describe('Alpha API main path', () => {
     expect(await screen.findByText('DS 执行失败：连接或 SQL 错误')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '同步状态' }))
     expect(await screen.findByRole('status')).toHaveTextContent('运行 #44 已同步，状态：running')
-    await user.click(screen.getByRole('button', { name: '查看规则诊断' }))
+    await user.click(screen.getByRole('button', { name: '查看诊断' }))
 
     expect(await screen.findByText('脱敏后的错误摘要')).toBeInTheDocument()
     expect(screen.getByText('检查 SQL、DataAssetBinding 和数据平面连接')).toBeInTheDocument()

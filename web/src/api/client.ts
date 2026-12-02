@@ -60,8 +60,41 @@ export interface DataAssetBindingInput {
   connection_config?: Record<string, unknown>
 }
 
+export interface DatasetColumn {
+  name: string
+  type: string
+  nullable: boolean
+}
+
+export interface DatasetSchema {
+  columns: DatasetColumn[]
+}
+
+export interface DatasetPreview {
+  columns: DatasetColumn[]
+  rows: unknown[][]
+  row_count: number
+}
+
+export interface ConnectionTestResult {
+  status: 'succeeded' | 'failed'
+  summary: string
+}
+
+export interface WorkspaceQuota {
+  workspace_id: number
+  max_concurrent_runs: number
+  query_timeout_seconds: number
+  max_result_rows: number
+  max_scan_bytes: number
+}
+
+export type WorkspaceQuotaUpdate = Omit<WorkspaceQuota, 'workspace_id'>
+
+export type QualityRule = 'not_null' | 'unique' | 'row_count' | 'freshness'
+
 export interface TrinoSqlNode {
-  id: 'sql-1'
+  id: string
   type: 'trino_sql'
   name: string
   config: {
@@ -73,13 +106,15 @@ export interface TrinoSqlNode {
 }
 
 export interface QualityCheckNode {
-  id: 'quality-1'
+  id: string
   type: 'quality_check'
   name: string
   config: {
-    rule: 'not_null'
+    rule: QualityRule
     dataset_asset_id: number
-    column: string
+    column?: string
+    threshold?: number
+    lookback_seconds?: number
   }
   inputs: number[]
   outputs: number[]
@@ -120,6 +155,18 @@ export interface WorkflowCreate {
   environment: Environment
 }
 
+export interface TrinoCtasQualityTemplateCreate extends WorkflowCreate {
+  dataset_asset_id: number
+  source_table: string
+  target_table: string
+  column: string
+}
+
+export interface WorkflowFromTemplate {
+  workflow: Workflow
+  definition: WorkflowDefinition
+}
+
 export interface WorkflowVersion {
   id: number
   workflow_id: number
@@ -147,12 +194,54 @@ export interface Run {
   updated_at: string
 }
 
+export interface TaskLogEntry {
+  task_instance_id: number
+  task_name: string
+  state: string
+  started_at: string | null
+  finished_at: string | null
+  message: string
+}
+
+export interface RunLogs {
+  run_id: number
+  entries: TaskLogEntry[]
+}
+
+export interface QualityResult {
+  id: number
+  run_id: number
+  node_id: string
+  rule: QualityRule
+  dataset_asset_id: number
+  status: 'passed' | 'failed'
+  violation_count: number | null
+  observed_value: string | null
+  error_summary: string
+  created_at: string
+  updated_at: string
+}
+
+export interface RootCauseCandidate {
+  cause: string
+  evidence_references: string[]
+}
+
+export interface DiagnosisFeedback {
+  helpful: boolean
+  updated_at: string
+}
+
 export interface RunDiagnosis {
   summary: string
   category: string
   evidence: string[]
+  root_cause_candidates: RootCauseCandidate[]
   suggestions: string[]
-  source: 'rule'
+  source: 'rule' | 'model'
+  model_provider: string | null
+  evidence_references: string[]
+  feedback: DiagnosisFeedback | null
 }
 
 export interface QueryColumn {
@@ -283,6 +372,28 @@ export function putDataAssetBinding(assetId: number, environment: Environment, p
   })
 }
 
+export function getDatasetSchema(assetId: number, environment: Environment) {
+  return request<DatasetSchema>(`/dataassets/${assetId}/schema?${queryString({ environment })}`)
+}
+
+export function getDatasetPreview(assetId: number, environment: Environment, limit = 100) {
+  return request<DatasetPreview>(`/dataassets/${assetId}/preview?${queryString({ environment, limit })}`)
+}
+
+export function testDataSourceConnection(assetId: number, environment: Environment) {
+  return request<ConnectionTestResult>(`/dataassets/${assetId}/connection-test?${queryString({ environment })}`, {
+    method: 'POST',
+  })
+}
+
+export function getWorkspaceQuota(workspaceId: number) {
+  return request<WorkspaceQuota>(`/workspaces/${workspaceId}/quota`)
+}
+
+export function updateWorkspaceQuota(workspaceId: number, payload: WorkspaceQuotaUpdate) {
+  return request<WorkspaceQuota>(`/workspaces/${workspaceId}/quota`, { method: 'PUT', body: payload })
+}
+
 export function listWorkflows(workspaceId: number) {
   return request<Workflow[]>(`/workflows?${queryString({ workspace_id: workspaceId })}`)
 }
@@ -306,6 +417,27 @@ export function publishWorkflow(workflowId: number, definition: WorkflowDefiniti
   })
 }
 
+export function createWorkflowFromTrinoCtasQualityTemplate(payload: TrinoCtasQualityTemplateCreate) {
+  return request<WorkflowFromTemplate>('/workflow-templates/trino-ctas-quality/workflows', {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export function setWorkflowSchedule(workflowId: number, schedule: string) {
+  return request<Workflow>(`/workflows/${workflowId}/schedule`, {
+    method: 'PUT',
+    body: { schedule },
+  })
+}
+
+export function rollbackWorkflow(workflowId: number, targetVersion: number) {
+  return request<WorkflowVersion>(`/workflows/${workflowId}/rollback`, {
+    method: 'POST',
+    body: { target_version: targetVersion },
+  })
+}
+
 export function createRun(workflowId: number) {
   return request<Run>(`/workflows/${workflowId}/runs`, { method: 'POST', body: {} })
 }
@@ -322,8 +454,27 @@ export function syncRun(runId: number) {
   return request<Run>(`/runs/${runId}/sync`, { method: 'POST', body: {} })
 }
 
+export function retryRun(runId: number) {
+  return request<Run>(`/runs/${runId}/retry`, { method: 'POST', body: {} })
+}
+
+export function getRunLogs(runId: number, limit = 100) {
+  return request<RunLogs>(`/runs/${runId}/logs?${queryString({ limit })}`)
+}
+
+export function listRunQualityResults(runId: number) {
+  return request<QualityResult[]>(`/runs/${runId}/quality-results`)
+}
+
 export function getRunDiagnosis(runId: number) {
   return request<RunDiagnosis>(`/runs/${runId}/diagnosis`)
+}
+
+export function updateRunDiagnosisFeedback(runId: number, helpful: boolean) {
+  return request<DiagnosisFeedback>(`/runs/${runId}/diagnosis/feedback`, {
+    method: 'PUT',
+    body: { helpful },
+  })
 }
 
 export function executeQuery(payload: QueryCreate) {

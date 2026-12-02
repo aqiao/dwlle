@@ -1217,11 +1217,57 @@ body { font-size: 14px; }
 .query-result-card .execution-error { margin: 16px; }
 .query-result-card .result-table-wrap { max-height: 480px; }
 .workspace-api-status button { margin-left: 5px; padding: 0; color: inherit; text-decoration: underline; }
+.dataset-explorer-card, .connection-test-card, .workspace-quota-card, .built-in-template-card { margin-top: 16px; padding: 20px; }
+.workspace-quota-card, .built-in-template-card { margin: 0 0 16px; }
+.binding-physical-name { margin: 14px 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.dataset-actions, .rollback-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
+.dataset-actions label, .rollback-controls label, .run-evidence-actions label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 11px; }
+.dataset-actions input, .rollback-controls select, .run-evidence-actions input { min-height: 36px; padding: 7px 9px; border: 1px solid #dfe5ed; border-radius: 6px; background: #fff; }
+.dataset-actions input { width: 100px; }
+.dataset-result { margin-top: 18px; }
+.dataset-result h3, .quality-result-list h3 { margin-bottom: 10px; font-size: 13px; }
+.dataset-result th small, .quality-result-list td small { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
+.connection-test-result { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px; border-radius: 7px; font-size: 12px; }
+.connection-test-result.succeeded { color: #14735a; background: #edf9f4; }
+.connection-test-result.failed { color: #a53c47; background: #fff4f4; }
+.workflow-lifecycle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.schedule-card, .rollback-card { padding: 18px; }
+.schedule-card .integration-form { margin-top: 14px; }
+.rollback-controls { margin-top: 16px; }
+.rollback-controls label { min-width: 220px; flex: 1; }
+.built-in-template-card h2 { margin-top: 12px; font-size: 16px; }
+.built-in-template-card .card-header p { max-width: 720px; }
+.built-in-template-form { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
+.quota-form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.quota-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 11px; }
+.run-evidence-section { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
+.run-evidence-actions { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
+.run-evidence-actions > div:first-child { flex: 1 1 300px; }
+.run-evidence-actions h3 { font-size: 13px; }
+.run-evidence-actions p { margin-top: 4px; color: var(--muted); font-size: 11px; }
+.run-evidence-actions input { width: 82px; }
+.run-log-list, .quality-result-list { margin-top: 16px; }
+.run-log-entry { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 7px; background: #f8fafc; }
+.run-log-entry > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.run-log-entry small { display: block; margin-top: 5px; color: var(--muted); }
+.run-log-entry pre { max-height: 300px; margin: 10px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #344054; font: 11px/1.7 "SFMono-Regular", Consolas, monospace; }
+.root-cause-list, .diagnosis-evidence-list, .diagnosis-suggestions { margin-top: 16px; }
+.root-cause-list h3, .diagnosis-evidence-list h3, .diagnosis-suggestions h3 { font-size: 12px; }
+.root-cause-list ol, .diagnosis-suggestions ol { margin: 8px 0 0; padding-left: 20px; color: #665d73; font-size: 12px; line-height: 1.8; }
+.root-cause-list li + li { margin-top: 10px; }
+.root-cause-list li > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.root-cause-list a { color: #6551a5; text-decoration: none; }
+.diagnosis-evidence-list > div { margin-top: 8px; padding: 10px; border-radius: 6px; background: #f5f2fa; scroll-margin-top: 20px; }
+.diagnosis-evidence-list code { color: #6551a5; font-size: 11px; overflow-wrap: anywhere; }
+.diagnosis-evidence-list p { margin-top: 5px; color: #665d73; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
+.diagnosis-feedback { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #e4dff0; color: #665d73; font-size: 12px; }
+.diagnosis-feedback > span { display: flex; flex-direction: column; gap: 4px; }
+.diagnosis-feedback > div { display: flex; gap: 8px; }
 
 @media (max-width: 800px) {
   .workflow-form-flow { grid-template-columns: 1fr; gap: 10px; }
   .form-flow-connector { transform: rotate(90deg); }
-  .integration-form .three-columns, .detail-grid, .diagnosis-columns { grid-template-columns: 1fr; }
-  .query-context, .query-actions, .publish-bar { align-items: flex-start; flex-direction: column; }
+  .integration-form .three-columns, .detail-grid, .diagnosis-columns, .workflow-lifecycle-grid, .quota-form-grid { grid-template-columns: 1fr; }
+  .query-context, .query-actions, .publish-bar, .quota-form-footer, .diagnosis-feedback { align-items: flex-start; flex-direction: column; }
   .query-context label { width: 100%; }
 }

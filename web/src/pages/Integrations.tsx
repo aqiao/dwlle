@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Button, Card, PageHeader, StatusBadge, Tag } from '../components/UI'
+import { WorkspaceQuota } from './WorkspaceQuota'
 
 const tools = [
   { name: 'scenario.get_status', description: '获取场景整体状态与阻塞原因', scope: 'scenarios:read', type: '组合查询' },
@@ -15,7 +16,8 @@ export function Integrations({ onNotify }: { onNotify: (message: string) => void
 
   return (
     <div className="page integrations-page">
-      <PageHeader eyebrow="开放集成" title="API 与 MCP" description="让外部应用和 AI Agent 通过统一权限与应用服务使用平台能力。" actions={<><Button icon="eye">查看开发文档</Button><Button variant="primary" icon="plus">创建服务账号</Button></>} />
+      <PageHeader eyebrow="工作空间设置" title="资源配额、API 与 MCP" description="管理工作空间资源配额，并让外部应用和 AI Agent 通过统一权限与应用服务使用平台能力。" actions={<><Button icon="eye">查看开发文档</Button><Button variant="primary" icon="plus">创建服务账号</Button></>} />
+      <WorkspaceQuota onNotify={onNotify} />
       <div className="integration-endpoints">
         <Card className="endpoint-card"><div className="endpoint-icon rest"><Icon name="code" size={23} /></div><div className="endpoint-copy"><div><h2>公共 REST API</h2><StatusBadge status="success" label="v1 稳定通道" /></div><p>dwlle-web 与外部应用共用同一套领域接口</p><div className="endpoint-url"><code>https://api.dwlle.example/api/v1</code><button aria-label="复制 REST 地址" onClick={() => onNotify('REST 地址已复制')}><Icon name="copy" size={15} /></button></div><div className="endpoint-meta"><span>OpenAPI 3.1</span><span>OAuth 2.0</span><span>幂等键</span></div></div></Card>
         <Card className="endpoint-card"><div className="endpoint-icon mcp"><Icon name="sparkles" size={23} /></div><div className="endpoint-copy"><div><h2>FastMCP Server</h2><StatusBadge status="success" label="只读工具" /></div><p>语义化工具直接调用应用服务，无需组合 HTTP 请求</p><div className="endpoint-url"><code>https://api.dwlle.example/mcp</code><button aria-label="复制 MCP 地址" onClick={() => onNotify('MCP 地址已复制')}><Icon name="copy" size={15} /></button></div><div className="endpoint-meta"><span>Streamable HTTP</span><span>OAuth 2.0</span><span>工具白名单</span></div></div></Card>
