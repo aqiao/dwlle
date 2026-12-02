@@ -235,7 +235,9 @@ done
 if [[ "${KEEP_ALIVE:-0}" == "1" ]]; then
   (
     cd "$ROOT_DIR/web"
-    exec env VITE_OIDC_ISSUER="$ISSUER" npm run dev -- --host 127.0.0.1 --port 5173
+    exec env VITE_OIDC_ISSUER="$ISSUER" \
+      VITE_API_PROXY_TARGET="http://127.0.0.1:$LOCAL_API_PORT" \
+      npm run dev -- --host 127.0.0.1 --port 5173
   ) >"$WORK_DIR/alpha-live-web.log" 2>&1 &
   WEB_PID=$!
   for _ in {1..45}; do
