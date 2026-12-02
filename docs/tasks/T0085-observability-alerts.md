@@ -39,13 +39,13 @@
 - [x] 可注入指标提供方及环境配置的标准库 HTTP 实现 —— fake provider 覆盖故障注入；HTTP 测试断言 URL 编码、Token 请求头和超时。
 - [x] Python 静态检查 —— `uv run ruff check app tests/test_observability_alerts.py`、`uv run mypy app` 通过。
 
-## 尚未完成的实时验证
+## dev-global 实时验证补充
 
-- 未操作 AWS，未在真实 dev-global/EKS 部署本分支，未验证真实 OIDC 用户从绑定到评估的完整链路。
-- 未部署或验证真实 Kubernetes 指标 HTTP 适配端点，未注入真实 CPU/内存压力；当前证据均为可注入 fake 和标准库客户端单元/API 测试。
-- 当前 DolphinScheduler 质量结果适配路径不保证提供数值型 `observed_value`。本实现只在 dwlle QualityResult 已有精确行数时告警；真实 Trino/DS 行数结果到 QualityResult 再到 Alert 的端到端链路仍需联调，不能据本任务宣称已通过。
-- 未执行真实长任务和失败工作流的 DS 状态同步后告警验证；测试直接使用持久化 Run 故障状态。
-- 未实现也未验证 Grafana、通知、告警恢复、完整 APM/追踪。
+- 已部署 metrics-server v0.8.0，并以真实 `PodMetricsList` 和 Pod spec 响应 fixture 驱动真实 OIDC API 评估；CPU 0.38%、内存 28.88% 超过验证阈值后生成 Alert。未注入持续 CPU/内存压力，不能据此宣称压力测试。
+- 真实失败 Run 和运行时长超过 1 秒的 Run 均生成关联 Alert。
+- `verify_quality_rules.py` 真实创建 row_count CTAS 表；Run 14 / QualityResult 6 的行数观测为 1，低于绑定阈值 100，Alert 24 正确关联 Dataset 7。缺少数值型 `observed_value` 时通过 Trino `COUNT(*)` 读取，不伪造观测值。
+- 实际 metrics-server CPU 使用 `n` 后缀，客户端已补 `n/u/m` 解析和回归测试；Pod spec 缺少 requests/limits 时明确报错。
+- 仍未实现 Grafana、通知、告警恢复、完整 APM/追踪和专门 Alerts UI。
 
 ## 交付检查
 
