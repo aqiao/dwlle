@@ -1,117 +1,134 @@
-# T0070：Alpha 最小闭环验收报告与交接
+# T0070：Alpha 验收报告与交接
 
-状态：最小闭环已验收；原计划全量 Alpha P0 未验收
-日期：2026-11-30
-关联任务：[T0069 最小闭环集成与验收](T0069-alpha-end-to-end-acceptance.md)
+状态：既有 dev-global 的原 P0 剩余实施与验收已完成；全量无保留发布验收未通过
+日期：2026-12-02
+关联任务：[T0079 Alpha 原 P0 剩余能力集成](T0079-alpha-p0-completion.md)
+验收代码候选：`22715b8ff62e1087bbe9f9fe40675fe735ac1927`
+验收时间：2026-12-02 11:06 CST（UTC+8）
+AWS 环境：既有 `dev-global` / `Dwlle-dev-global-DataPlane`
 
-## 验收口径
+## 1. 验收口径
 
-用户确认在 2026-12-01 前优先交付最小闭环，复用 dev-global 验证真实主链路，AI 诊断降级为规则错误摘要。本报告只证明实际执行过的项目，不将压缩范围描述为 Alpha 原计划全量 P0 验收通过。
+本报告覆盖 T0070 原最小闭环之后的全部剩余实施，引用同一最终代码候选上的自动化、真实 API、浏览器和 AWS 证据。文档合入不改变代码行为。不能把既有 dev-global 说成干净账号，不能把逻辑 production Environment 说成独立生产账号，也不能把规则降级说成真实 Bedrock 成功。
 
-候选提交：`04d8920a3d85b975a7c21bc5bb63ca5e9871d9ef`
-验收时间：2026-11-30 10:12 CST（UTC+8）
-AWS 环境：`dev-global`，既有 `Dwlle-dev-global-DataPlane`
-DS 项目：`dwlle`，项目 code `190831218519264`
-实际 DS 镜像 digest：`sha256:e0a0333ba5a6cf9af05928723324dd6c2f4c6088f7a40fe4787dc8b504030056`
+详细专项记录：
 
-## 最小闭环验收记录
+- [T0066 重复部署与恢复矩阵](T0066-alpha-recovery-report.md)
+- [T0067 运维手册](T0067-alpha-operations-runbooks.md)
+- [T0068 演示、限制与 Beta 交接](T0068-alpha-demo-beta-handoff.md)
+- [T0049 成本基线](T0049-alpha-cost-baseline.md)
+- [T0085 告警实现与实时验证](T0085-observability-alerts.md)
 
-| # | 验收项 | 结果 | 验证命令与证据 |
+## 2. 原 Alpha 第 7 节逐项核对
+
+| # | 验收项 | 结果 | 实际证据与限制 |
 |---|---|---|---|
-| 1 | OIDC 登录、Workspace 权限和无效 Token 拒绝 | 通过 | `deploy/aws/verify-alpha-closure.sh dev-global` 使用真实 Keycloak PKCE；API 自动化另覆盖无效 Token 401。内置浏览器实际登录并进入 `Alpha Live Verification`。 |
-| 2 | DataSource/Dataset 创建及按 Environment 幂等绑定 | 通过 | `verify_live_closure.py` 创建 Dataset 并 PUT development 绑定；`tests/test_data_assets.py` 覆盖 datasource、三类 Environment、重复 PUT 同一 ID。浏览器显示 Dataset 和开发环境已绑定。 |
-| 3 | SecretRef 不保存或输出明文密钥 | 通过（核心范围） | 资产模型仅保存引用；内联 password/token 等字段测试返回 422。验证脚本不硬编码凭据，DS 初始化只在本地私网转发通道执行。未做全量日志安全审计。 |
-| 4 | Trino SQL + not_null 质量节点的 DAG 校验和不可变发布 | 通过 | API 自动化覆盖组件参数、输入输出、未知节点和环。真实发布得到 Workflow v1 和不可变版本记录。 |
-| 5 | WorkflowVersion 单向编译 DS 并保存映射 | 通过 | 真实返回 `external_workflow_code=191050766802208`；DS 中存在对应工作流，代码没有反向同步路径。 |
-| 6 | 手动运行及 DS 状态同步 | 通过 | 真实 Run `1` 为 `succeeded`；浏览器创建 Run `3`，先显示 `queued`，点击同步后显示 `succeeded`。重复执行复用相同外部编码和 Run ID。 |
-| 7 | 规则诊断返回摘要、证据和建议，不调用模型、不自动修复 | 通过 | 故意发布缺失表的 SQL Workflow，真实 Run `2` 为 `failed`；返回 `source=rule`、摘要“DS 执行失败：连接或 SQL 错误”、实例失败证据及检查建议。浏览器展示相同内容。 |
-| 8 | Trino SELECT 真实执行、超时和结果行数限制 | 通过（实测查询与行数） | 真实查询 `polaris.demo.events` 返回 `[[1,"page_view",101]]`；`max_rows=1` 实测通过。30 秒超时已配置，超时分支由 fake 测试覆盖，未在真实引擎注入超时。 |
-| 9 | 前端 Workflow 主链路、运行诊断及 SQL 结果网格 | 通过 | 内置浏览器显示两个真实 Workflow；手动创建 Run、同步状态、查看失败诊断；SQL 页面返回 `1 page_view 101`；数据资产页显示真实 Dataset。 |
-| 10 | 两 Tenant 的 Workspace/DataAsset/Workflow/Run 隔离 | 通过（自动化） | `uv run pytest` 覆盖跨 Tenant、同 Tenant 跨 Workspace、Viewer 越权和诊断访问。未在 AWS 中创建第二个真实 OIDC 用户做浏览器隔离演练。 |
-| 11 | infra/API/web 完整检查和双分区 synth、ARN 检查 | 通过 | infra 2 suites/10 tests；API 91 tests，覆盖率 91%；web 4 files/23 tests；Global/CN synth 均无 `arn:aws:` 字面量。 |
+| 1 | 干净 AWS 环境部署发布候选 | **部分通过** | 最新标准 `deploy-data-plane.sh dev-global` 本地完整返回成功，SSM `ab7aecd5-e368-4a16-8821-a5f01f1b8cba` 为 `Success`；同名资源重复应用、无第二套常驻资源，最终 Trino 返回 `"1","page_view","101"`。但使用既有账号/Stack，未做干净账号部署。 |
+| 2 | OIDC 登录与 Workspace 权限 | 通过 | 内置浏览器完成真实 Keycloak PKCE 登录并读取真实 API；无效/过期 Token 返回 401，Viewer/Admin 权限和第二用户隔离由 API 自动化覆盖。 |
+| 3 | DataSource、测试 Environment 绑定和连接测试 | 通过 | Trino DataSource 真实返回 `succeeded`；不支持引擎返回脱敏失败。浏览器点击连接测试同样成功。SecretRef 只保存引用。 |
+| 4 | 内置模板创建 Workflow | 通过 | 浏览器创建 Workflow 11，包含 Trino SQL 与非空质量节点，保持“未发布”，未自动运行；模板 API 和测试覆盖 CTAS 定义。 |
+| 5 | 发布、手动运行、CTAS | 通过 | 多张真实 Iceberg CTAS 表生成；not_null Run 4 失败并阻断下游，Schema/预览读取成功。重复部署后既有 CTAS 仍可读取。 |
+| 6 | 定时、重试、版本回滚 | 通过 | 最终 P0：回滚目标 v1 生成 v18 和新 DS 映射，历史保留，schedule 最终为 `manual`；原 Run 18、重试 Run 20、attempt 10，复用原 WorkflowVersion。DS schedule offline 使用 PostgreSQL Quartz delegate。 |
+| 7 | production Environment 同定义发布 | 通过（逻辑环境） | `verify_environment_promotion.py`：Asset 9 的 development/production Binding ID 为 8/9，SecretRef 分别为 `dwlle/development/trino` 与 `dwlle/production/trino`；相同不可变定义形成 v1 记录 49/50 和不同 DS code，Run 22/23 均成功，production 预览为 `1,page_view,101`。这是 dev-global 内的逻辑环境，不是独立生产账号。 |
+| 8 | 查询限制、Dataset Schema/预览 | 通过 | 最终 P0 真实 `query_timeout_seconds=1`、`result_row_limit=1`、`post_query_scan_limit_bytes=1`；配额恢复。浏览器读取行数表 Schema 和 1 行预览成功。 |
+| 9 | 质量失败阻断与告警 | 通过 | not_null、unique、row_count、freshness 全部真实失败并阻断下游。unique Run 13、row_count Run 14、freshness Run 15；行数 Alert 24 观测 1、阈值 100，关联 Run 14、QualityResult 6、Dataset 7。 |
+| 10 | 失败诊断、候选、证据、建议与反馈 | 通过（规则降级）；真实模型受限 | 浏览器读取真实受控日志、根因候选和证据，保存“有帮助”反馈；不会自动修复。Claude 模型 ACTIVE，但 Converse 返回所在国家/地区不支持 Anthropic，真实 Bedrock 诊断未通过。 |
+| 11 | 租户 B 越权拒绝与审计 | 通过 | 最终 P0 使用第二真实 OIDC 用户，tenant-b 为 Admin，tenant-a 的 Workspace/DataAsset/Workflow/Run 全部 403；RBAC 拒绝审计由自动化测试覆盖。 |
+| 12 | 恢复矩阵与再次部署 | 通过（Polaris 除外） | 独立 RDS 恢复副本中产品/DS/Keycloak 元数据可读，44 个 DS 映射未匹配数为 0、调度 12；临时 Keycloak 真实登录和 JWKS 验证成功；S3 版本恢复和 CTAS 读回成功。**Polaris 内存元数据持久化恢复未实施。** |
+| 13 | 成本、日志、卸载和保留策略 | 部分通过 | 11 月完整成本已刷新，不把区域费用冒充精确分摊；真实日志脱敏、S3 版本/加密/公共访问阻断、RDS 备份/删除保护和重复部署保留已验证。未执行完整 Stack 卸载，故未实测卸载后的保留；当前无 PVC。 |
+| 14 | 两分区 synth 与 ARN 检查 | 通过 | 最终代码上 Global/CN synth 均成功，两个输出均无 `arn:aws:` 字面量；不代表中国区已部署。 |
 
-## 自动检查输出摘要
+## 3. 最终 P0 API 输出摘要
 
-候选提交及前述源码变更上执行：
+```json
+{
+  "status": "succeeded",
+  "datasource_connection_tests": {
+    "trino_connection": "succeeded",
+    "unsupported_connection": "failed",
+    "unsupported_result_sanitized": true
+  },
+  "resource_guardrails": {
+    "concurrent_run_status": 429,
+    "query_timeout_seconds": 1,
+    "result_row_limit": 1,
+    "post_query_scan_limit_bytes": 1,
+    "quota_restored": true,
+    "slow_run_status": "succeeded"
+  },
+  "tenant_b": {
+    "status": "verified",
+    "tenant_a_403": ["data_asset", "run", "workflow", "workspace"]
+  },
+  "workflow_lifecycle": {
+    "rollback_version": 18,
+    "new_mapping": true,
+    "history_preserved": true,
+    "schedule": "manual"
+  }
+}
+```
+
+扫描字节是 Trino **执行后统计检查**，不是精确执行前预防。完整机器可读输出为 `final-alpha-p0-result.json`；质量规则为 `alpha-quality-rules-result.json`；环境晋级为 `alpha-environment-promotion-result.json`。
+
+## 4. 告警与前端实证
+
+- 真实 metrics-server 响应 fixture：CPU 0.3804%、内存 28.8776%，低阈值评估生成 Alert；失败和时长告警关联真实 Run。未做持续压力测试。
+- Kubernetes `n/u/m` CPU 单位解析和 Pod spec requests/limits 已补回归测试；资源缺失会明确报错。
+- 浏览器完成 Dataset Schema/预览、DataSource 连接、Run 质量结果/日志/诊断反馈、配额读取和模板草稿创建。
+- 修复 React StrictMode 重复消费 OIDC 授权码和 Vite API 代理配置；并发回调只交换一次 Token。
+- 告警只有后端评估/查询，无 Grafana、通知、恢复确认、完整 APM 或 Alerts UI。工作台和部分市场/MCP 页面仍有静态展示数据，不能作为真实指标。
+
+## 5. 恢复与回滚摘要
+
+快照 `dwlle-alpha-acceptance-20261202` 恢复为独立、无公网、加密实例 `dwlle-alpha-recovery-20261202`：
+
+- Workspace 2、WorkflowVersion 44、RoleBinding 2、Run 15、DS workflow 54、调度 12；Scenario 为 0，与源验收 Schema 一致。
+- Keycloak Realm/Client/两个用户可读，隔离的恢复 Keycloak 完成 PKCE 登录，Audience `dwlle-api`，JWKS kid 匹配。
+- S3 专用探针经过 v1/v2、删除标记和按版本恢复，读回 v1；既有 CTAS 5 个对象有版本，重复部署后查询返回 `"1"`。
+- DS 从 `24d34df…` 回滚至 `e0a0333…`，再前进至 `24d34df…`；两次 rollout 和 Trino 数据校验均成功。未据此宣称 RDS Schema 回滚。
+- 临时恢复 RDS 和 Keycloak 已删除，源快照保留。Polaris 内存 Catalog 持久化恢复仍未实施。
+
+## 6. 最终自动检查
+
+在代码候选及同内容代码上执行：
 
 ```bash
 cd infra
-npm run build && npm run typecheck && npm run lint && npm test
+npm ci && npm run build && npm run lint && npm test
 npx cdk synth -c env=dev-global
 npx cdk synth -c env=dev-cn
-# 两个模板均检查不到 arn:aws: 字面量
+# 2 suites / 10 tests；两个模板均无 arn:aws: 字面量
 
 cd services/api
 uv build && uv run ruff check . && uv run mypy app && uv run pytest
-# 91 passed，覆盖率 91%
+# 166 passed，覆盖率 90%；mypy strict 66 个源码文件通过
 
 cd web
 npm run build && npm run typecheck && npm run lint && npm test
-# 4 个测试文件，23 passed
+# 5 files / 34 passed
 
 scripts/stage-artifacts --verify-only
 scripts/stage-images --verify-only
-# 全部制品和镜像摘要通过
+# 标准部署入口已实际调用并通过
 ```
 
-另有 FastAPI TestClient 的 Starlette 弃用警告和既有 CDK AMI 可移植性警告，不影响检查结果；未在本任务扩大处理。
+新增 `verify_environment_promotion.py` 另经 Ruff 和真实双 Environment 执行验证。既有 Starlette TestClient 弃用警告、CDK AMI 可移植性警告及 npm 依赖漏洞未在本任务扩大处理，已交接。
 
-## dev-global 实测记录
+## 7. 清理状态
 
-真实执行命令：
+- 临时恢复 RDS、恢复 Keycloak Deployment/Service 已删除；源快照为 `available`。
+- 第二用户测试 Secret 已安排 7 天恢复期删除；短期 Token、metrics Token、登录 Cookie/HTML/Headers 已清理。
+- 本地 API、Vite、fixture、浏览器 tab、SSM 本地/远程转发均已停止。
+- 所有已合并 worktree 已移除；用户原有 `infra/test/data-plane.test.ts`、`versions.json` 和其他未跟踪文件未混入任务提交。
 
-```bash
-DS_ADMIN_PASSWORD='<内部 DS 管理员密码>' AWS_PROFILE=global_admin \
-  deploy/aws/verify-alpha-closure.sh dev-global --republish
-```
+## 8. 发布结论与 Beta 交接
 
-首次完整通过结果：
+**既有 dev-global 上的 Alpha 原 P0 剩余功能、真实主链路、运维手册、恢复与回滚证据已经完成。全量无保留发布验收仍未通过，不创建 `v1.0.0-alpha.1` 全量验收 tag。**
 
-```json
-{
-  "workflow_version": 1,
-  "external_workflow_code": 191050766802208,
-  "run_id": 1,
-  "run_status": "succeeded",
-  "query_rows": [[1, "page_view", 101]]
-}
-```
+剩余阻塞或明确边界：
 
-不带 `--republish` 再次执行仍返回同一外部编码和 Run ID，确认重复执行不会创建重复定义。增加失败路径后，验证结果还包含：
-
-```json
-{
-  "failure_workflow_id": 2,
-  "diagnosis_summary": "DS 执行失败：连接或 SQL 错误",
-  "diagnosis_source": "rule"
-}
-```
-
-浏览器实测补充了真实 Keycloak 登录、Run `3` 手动创建和同步、失败诊断展示以及 SQL 结果网格。驻留进程、浏览器 tab 和远程转发均已清理。
-
-## 部署过程中确认并修复的问题
-
-- Apache 二进制包缺少 Trino datasource processor 和 SQL task channel，分别导致创建数据源空指针和 `Cannot find TaskChannel for : SQL`。现已在镜像中加入同版本官方 shade 制品，并纳入 `versions.json`、`.dockerignore` 和回归测试。
-- 单副本 DS 滚动更新导致新旧 Pod 同时占用资源，新 Pod Pending。manifest 已改为 `Recreate`，最终 Pod 健康。
-- DS 项目分页字段为 `totalList`，Trino datasource 的 database 必须有合法值；验证脚本已适配并使用 `polaris`。
-- 验证 SQLite 持久化版本映射，避免重复执行时本地重新生成同名 v1。
-- Vite 显式注入私网 OIDC issuer；浏览器驻留模式仅用于验收，默认脚本仍一次性执行并清理。
-
-## 未验收项与 Beta/后续交接
-
-以下项目不在本次最小闭环承诺内，除非后续有实际证据，否则均不得标记为已完成：
-
-- **全量部署验收**：标准 `deploy-data-plane.sh` 在本机 `docker load` 阶段超时后，使用已验证镜像和定向 Kubernetes 更新完成修复；未重新跑完整个标准部署入口。干净 AWS 账号重复部署、恢复矩阵、升级/回滚和保留策略均未验收。
-- **原 Alpha P0 功能**：DataSource 真实连接测试、完整监控告警、成本基线、定时与版本回滚、唯一/行数阈值/新鲜度规则、Dataset 预览、内置模板、完整受控日志、完整配额。
-- **真实数据链路范围**：本次真实执行 SELECT 和质量检查，未实测 CTAS、扫描量配额、真实引擎超时或真实第二租户浏览器隔离。
-- **诊断范围**：本次只有 DS 实例级规则摘要，未获取完整任务日志，未接 Bedrock、模型降级或用户反馈。
-- **运维文档**：完整部署、升级、回滚、备份恢复和故障处理手册，完整演示成本说明和 Beta 交接文档。
-- **后续阶段范围**：生产 HA、中国区实测、SeaTunnel 产品链路、Polaris 管理界面、OpenMetadata、MCP 和其他 Beta 范围。
-
-对应原任务 T0047～T0049、T0052、T0055～T0058、T0060～T0068 以及完整 T0069 验收均不能据此报告视为完成。
-
-## 发布结论
-
-**压缩后的最小 Alpha 闭环通过验收；原计划全量 Alpha P0 未通过，不能据此创建 `v1.0.0-alpha.1` 验收 tag。**
-
-建议将本候选作为继续迭代的集成分支基线，优先补齐标准部署入口复验、第二租户实测、CTAS 和剩余 P0，而不是将本报告解释为全量 Alpha 发布结论。
+1. 未在干净 AWS 账号部署，未执行完整 Stack 卸载后的保留验证。
+2. Polaris 持久化 Catalog 元数据恢复未实施；不能仅凭 S3 文件存在宣称恢复。
+3. 真实 Bedrock 因地区不受支持未通过；规则降级和反馈可用。
+4. 告警通知/UI、执行前扫描预防、生产 HA、中国区实测、OpenMetadata、MCP、SeaTunnel 产品化均交接 Beta，不标记为已交付。
