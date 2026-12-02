@@ -24,6 +24,7 @@ npm run dev
 | `VITE_OIDC_CLIENT_ID` | `dwlle-web` | Public Client ID |
 | `VITE_OIDC_REDIRECT_URI` | 当前站点 origin | 必须加入 Keycloak Valid Redirect URIs |
 | `VITE_OIDC_SCOPE` | `openid profile email` | OIDC scope |
+| `VITE_API_PROXY_TARGET` | `http://127.0.0.1:8000` | 开发服务器 `/api` 代理目标 |
 
 Keycloak 的 `dwlle-web` Client 必须启用 PKCE（S256）、标准授权码流程，并配置当前站点的 Redirect URI 和 Web Origin。API 还必须配置 `DWLLE_OIDC_AUDIENCE=dwlle-api`，并在 Keycloak 中通过 Audience Mapper 将该 audience 加入 Access Token。
 
@@ -59,7 +60,7 @@ npm audit
 
 ## 前后端联调
 
-先启动 `services/api` 中的 FastAPI，再启动 Vite。开发服务器将 `/api` 代理到 `http://127.0.0.1:8000`。
+先启动 `services/api` 中的 FastAPI，再启动 Vite。开发服务器默认将 `/api` 代理到 `http://127.0.0.1:8000`；API 使用其他端口时设置 `VITE_API_PROXY_TARGET`。
 
 ```bash
 curl -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:5173/api/v1/workspaces

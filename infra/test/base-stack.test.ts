@@ -55,7 +55,10 @@ describe("DwlleBaseStack", () => {
       expect(json).toContain("dwlle-deployers");
       expect(json).toContain("pods/exec");
       expect(json).toContain("pods/portforward");
+      expect(json).toContain("dwlle-metrics-server-deployer");
+      expect(json).toContain("apiservices");
       expect(json).not.toContain("system:masters");
+      expect(json).not.toContain('"Action":"*"');
 
       const ingressResources = template.findResources(
         "AWS::EC2::SecurityGroupIngress",

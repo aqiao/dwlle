@@ -1,15 +1,25 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.workspace import Environment
 
 
 class WorkflowNode(BaseModel):
     id: str = Field(min_length=1, max_length=80)
-    type: str = Field(min_length=1, max_length=50)
+    type: Literal["trino_sql", "quality_check"]
+    name: str = Field(default="", max_length=80)
     config: dict[str, object] = Field(default_factory=dict)
+    timeout_seconds: int | None = Field(default=None, gt=0)
+    inputs: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list)
+    outputs: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def default_name_to_id(self) -> Self:
+        if not self.name:
+            self.name = self.id
+        return self
 
 
 class WorkflowEdge(BaseModel):
@@ -20,6 +30,7 @@ class WorkflowEdge(BaseModel):
 class WorkflowDefinition(BaseModel):
     nodes: list[WorkflowNode] = Field(default_factory=list)
     edges: list[WorkflowEdge] = Field(default_factory=list)
+    timeout_seconds: int | None = Field(default=None, gt=0)
 
 
 class WorkflowCreate(BaseModel):
@@ -33,8 +44,23 @@ class WorkflowCreate(BaseModel):
     environment: Environment = "development"
 
 
+class WorkflowTemplateCreate(WorkflowCreate):
+    dataset_asset_id: int = Field(gt=0)
+    source_table: str = Field(min_length=1, max_length=400)
+    target_table: str = Field(min_length=1, max_length=400)
+    column: str = Field(min_length=1, max_length=128)
+
+
 class WorkflowPublish(BaseModel):
     definition: WorkflowDefinition
+
+
+class WorkflowRollback(BaseModel):
+    target_version: int = Field(gt=0)
+
+
+class WorkflowSchedule(BaseModel):
+    schedule: str = Field(min_length=1, max_length=80)
 
 
 class WorkflowRead(BaseModel):
@@ -56,6 +82,11 @@ class WorkflowRead(BaseModel):
     updated_at: datetime
 
 
+class WorkflowFromTemplateRead(BaseModel):
+    workflow: WorkflowRead
+    definition: WorkflowDefinition
+
+
 class WorkflowVersionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -63,5 +94,6 @@ class WorkflowVersionRead(BaseModel):
     workflow_id: int
     version: int
     definition: WorkflowDefinition
+    external_workflow_code: int | None
     status: Literal["draft", "published", "archived"]
     published_at: datetime

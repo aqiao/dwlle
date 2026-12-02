@@ -7,8 +7,17 @@ from app.db import get_db
 from app.dependencies import CurrentUser
 from app.models.identity import Role
 from app.schemas.identity import WorkspaceMemberRead, WorkspaceMemberUpsert
-from app.schemas.workspace import WorkspaceCreate, WorkspaceRead
+from app.schemas.observability import InfrastructureBindingRead, InfrastructureBindingUpsert
+from app.schemas.workspace import (
+    Environment,
+    WorkspaceCreate,
+    WorkspaceQuotaRead,
+    WorkspaceQuotaUpdate,
+    WorkspaceRead,
+)
 from app.services.identity import AuditService, AuthorizationService, IdentityService
+from app.services.infrastructure_binding import InfrastructureBindingService
+from app.services.quota import WorkspaceQuotaService
 from app.services.workspace import WorkspaceService
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -52,6 +61,80 @@ def get_workspace(
 ) -> WorkspaceRead:
     workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.VIEWER)
     return WorkspaceRead.model_validate(workspace)
+
+
+@router.get("/{workspace_id}/quota", response_model=WorkspaceQuotaRead)
+def get_workspace_quota(
+    workspace_id: int,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> WorkspaceQuotaRead:
+    workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.VIEWER)
+    quota = WorkspaceQuotaService(db).get(workspace.id)
+    return WorkspaceQuotaRead.model_validate(quota)
+
+
+@router.put("/{workspace_id}/quota", response_model=WorkspaceQuotaRead)
+def update_workspace_quota(
+    workspace_id: int,
+    payload: WorkspaceQuotaUpdate,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> WorkspaceQuotaRead:
+    workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.ADMIN)
+    quota = WorkspaceQuotaService(db).update(workspace.id, payload)
+    AuditService(db).record(
+        actor,
+        "workspace.quota.update",
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.id,
+        resource_type="workspace_quota",
+        resource_id=workspace.id,
+    )
+    return WorkspaceQuotaRead.model_validate(quota)
+
+
+@router.get(
+    "/{workspace_id}/infrastructure-bindings/{environment}",
+    response_model=InfrastructureBindingRead,
+)
+def get_infrastructure_binding(
+    workspace_id: int,
+    environment: Environment,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> InfrastructureBindingRead:
+    workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.VIEWER)
+    binding = InfrastructureBindingService(db).get(
+        workspace.tenant_id, workspace.id, environment
+    )
+    return InfrastructureBindingRead.model_validate(binding)
+
+
+@router.put(
+    "/{workspace_id}/infrastructure-bindings/{environment}",
+    response_model=InfrastructureBindingRead,
+)
+def put_infrastructure_binding(
+    workspace_id: int,
+    environment: Environment,
+    payload: InfrastructureBindingUpsert,
+    actor: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+) -> InfrastructureBindingRead:
+    workspace = AuthorizationService(db).require_workspace(actor, workspace_id, Role.ADMIN)
+    binding = InfrastructureBindingService(db).upsert(
+        workspace.tenant_id, workspace.id, environment, payload
+    )
+    AuditService(db).record(
+        actor,
+        "infrastructure_binding.upsert",
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.id,
+        resource_type="infrastructure_binding",
+        resource_id=binding.id,
+    )
+    return InfrastructureBindingRead.model_validate(binding)
 
 
 @router.get("/{workspace_id}/members", response_model=list[WorkspaceMemberRead])

@@ -30,12 +30,14 @@ describe('OIDC authorization code flow', () => {
       }))
     })
 
-    await expect(completeLogin()).resolves.toBe(true)
+    await expect(Promise.all([completeLogin(), completeLogin()])).resolves.toEqual([true, true])
 
     expect(getAccessToken()).toBe('oidc-access-token')
     expect(window.location.search).toBe('')
     expect(sessionStorage.getItem('dwlle.oidc.pending')).toBeNull()
-    const tokenCall = vi.mocked(fetch).mock.calls.find(([input]) => String(input).includes('/token'))
+    const tokenCalls = vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes('/token'))
+    expect(tokenCalls).toHaveLength(1)
+    const tokenCall = tokenCalls[0]
     expect(tokenCall?.[1]?.method).toBe('POST')
     expect(String(tokenCall?.[1]?.body)).toContain('code_verifier=expected-verifier')
     expect(JSON.parse(sessionStorage.getItem(TOKEN_STORAGE_KEY) ?? '{}').idToken).toBe(idToken)

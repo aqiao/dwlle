@@ -1,64 +1,268 @@
-import { useState } from 'react'
-import { runs } from '../data'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  getErrorMessage,
+  getRun,
+  getRunDiagnosis,
+  getRunLogs,
+  listRunQualityResults,
+  listRuns,
+  listWorkflows,
+  retryRun,
+  syncRun,
+  updateRunDiagnosisFeedback,
+  type QualityResult,
+  type Run,
+  type RunDiagnosis,
+  type RunLogs,
+  type RunStatus,
+  type Workflow,
+} from '../api/client'
+import { hasWorkspaceRole } from '../auth/roles'
+import { useAuth } from '../auth/useAuth'
 import { Icon } from '../components/Icon'
 import { Button, Card, PageHeader, StatusBadge, Tag } from '../components/UI'
+import { useWorkspace } from '../workspace/useWorkspace'
+
+const statusPresentation: Record<RunStatus, { status: 'success' | 'running' | 'failed' | 'paused'; label: string }> = {
+  queued: { status: 'running', label: '排队中' },
+  running: { status: 'running', label: '运行中' },
+  succeeded: { status: 'success', label: '成功' },
+  failed: { status: 'failed', label: '失败' },
+  cancelled: { status: 'paused', label: '已取消' },
+}
+
+const qualityRuleLabels = {
+  not_null: '非空',
+  unique: '唯一',
+  row_count: '行数阈值',
+  freshness: '新鲜度',
+}
+
+function formatTime(value: string | null): string {
+  return value ? new Date(value).toLocaleString('zh-CN') : '—'
+}
 
 export function Runs({ onNotify }: { onNotify: (message: string) => void }) {
-  const [selectedId, setSelectedId] = useState(runs[0].id)
-  const [showAi, setShowAi] = useState(true)
-  const [logTab, setLogTab] = useState('error')
-  const selected = runs.find((run) => run.id === selectedId) ?? runs[0]
-  const failed = selected.status === 'failed'
+  const { workspaceId, currentWorkspace, loading: workspaceLoading } = useWorkspace()
+  const { user } = useAuth()
+  const canEdit = hasWorkspaceRole(user, currentWorkspace, 'Developer')
+  const loadSequence = useRef(0)
+  const [runs, setRuns] = useState<Run[]>([])
+  const [workflows, setWorkflows] = useState<Workflow[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
+  const [syncing, setSyncing] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const [diagnosisLoading, setDiagnosisLoading] = useState(false)
+  const [diagnosis, setDiagnosis] = useState<{ runId: number; data: RunDiagnosis } | null>(null)
+  const [diagnosisError, setDiagnosisError] = useState<{ runId: number; message: string } | null>(null)
+  const [feedbackLoading, setFeedbackLoading] = useState<boolean | null>(null)
+  const [feedbackError, setFeedbackError] = useState('')
+  const [logsLoading, setLogsLoading] = useState(false)
+  const [logLimit, setLogLimit] = useState(100)
+  const [logs, setLogs] = useState<{ runId: number; data: RunLogs } | null>(null)
+  const [logsError, setLogsError] = useState<{ runId: number; message: string } | null>(null)
+  const [qualityLoading, setQualityLoading] = useState(false)
+  const [qualityResults, setQualityResults] = useState<{ runId: number; data: QualityResult[] } | null>(null)
+  const [qualityError, setQualityError] = useState<{ runId: number; message: string } | null>(null)
+
+  const load = useCallback(async () => {
+    await Promise.resolve()
+    const requestId = ++loadSequence.current
+    if (!workspaceId) {
+      setRuns([])
+      setWorkflows([])
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const [runData, workflowData] = await Promise.all([listRuns(workspaceId), listWorkflows(workspaceId)])
+      if (requestId !== loadSequence.current) return
+      setRuns(runData)
+      setWorkflows(workflowData)
+    } catch (cause) {
+      if (requestId !== loadSequence.current) return
+      setRuns([])
+      setWorkflows([])
+      setError(getErrorMessage(cause, '无法加载运行实例'))
+    } finally {
+      if (requestId === loadSequence.current) setLoading(false)
+    }
+  }, [workspaceId])
+
+  useEffect(() => {
+    void Promise.resolve().then(load)
+  }, [load])
+
+  const workflowNames = useMemo(() => new Map(workflows.map((workflow) => [workflow.id, workflow.name])), [workflows])
+  const filtered = useMemo(() => runs.filter((run) => (
+    `${run.id}${workflowNames.get(run.workflow_id) ?? run.workflow_id}`.toLowerCase().includes(query.toLowerCase())
+  )), [query, runs, workflowNames])
+  const selected = runs.find((run) => run.id === selectedId) ?? filtered[0] ?? null
+
+  const updateRun = (updated: Run) => {
+    setRuns((current) => current.map((run) => run.id === updated.id ? updated : run))
+  }
+
+  const openDetail = async (runId: number) => {
+    setSelectedId(runId)
+    setDetailLoading(true)
+    setDetailError('')
+    try {
+      updateRun(await getRun(runId))
+    } catch (cause) {
+      setDetailError(getErrorMessage(cause, '无法加载运行详情'))
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+
+  const sync = async () => {
+    if (!selected || !canEdit) return
+    setSyncing(true)
+    setDetailError('')
+    try {
+      const updated = await syncRun(selected.id)
+      updateRun(updated)
+      setQualityResults(null)
+      onNotify(`运行 #${updated.id} 已同步，状态：${updated.status}`)
+    } catch (cause) {
+      setDetailError(getErrorMessage(cause, '同步运行状态失败'))
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const retry = async () => {
+    if (!selected || !canEdit) return
+    setRetrying(true)
+    setDetailError('')
+    try {
+      const created = await retryRun(selected.id)
+      setRuns((current) => [created, ...current])
+      setSelectedId(created.id)
+      setDiagnosis(null)
+      setLogs(null)
+      setQualityResults(null)
+      onNotify(`重试运行 #${created.id} 已创建，attempt=${created.attempt}，状态：${created.status}`)
+    } catch (cause) {
+      setDetailError(getErrorMessage(cause, '重试运行失败'))
+    } finally {
+      setRetrying(false)
+    }
+  }
+
+  const loadLogs = async () => {
+    if (!selected) return
+    const runId = selected.id
+    setLogsLoading(true)
+    setLogsError(null)
+    try {
+      const data = await getRunLogs(runId, logLimit)
+      setLogs({ runId, data })
+    } catch (cause) {
+      setLogs(null)
+      setLogsError({ runId, message: getErrorMessage(cause, '无法读取受控运行日志') })
+    } finally {
+      setLogsLoading(false)
+    }
+  }
+
+  const loadQualityResults = async () => {
+    if (!selected) return
+    const runId = selected.id
+    setQualityLoading(true)
+    setQualityError(null)
+    try {
+      const data = await listRunQualityResults(runId)
+      setQualityResults({ runId, data })
+    } catch (cause) {
+      setQualityResults(null)
+      setQualityError({ runId, message: getErrorMessage(cause, '无法读取质量结果') })
+    } finally {
+      setQualityLoading(false)
+    }
+  }
+
+  const diagnose = async () => {
+    if (!selected) return
+    setDiagnosisLoading(true)
+    setDiagnosisError(null)
+    setFeedbackError('')
+    try {
+      const data = await getRunDiagnosis(selected.id)
+      setDiagnosis({ runId: selected.id, data })
+    } catch (cause) {
+      setDiagnosis(null)
+      setDiagnosisError({ runId: selected.id, message: getErrorMessage(cause, '无法加载失败诊断') })
+    } finally {
+      setDiagnosisLoading(false)
+    }
+  }
+
+  const submitFeedback = async (helpful: boolean) => {
+    if (!selected || diagnosis?.runId !== selected.id) return
+    setFeedbackLoading(helpful)
+    setFeedbackError('')
+    try {
+      const feedback = await updateRunDiagnosisFeedback(selected.id, helpful)
+      setDiagnosis((current) => current?.runId === selected.id ? { ...current, data: { ...current.data, feedback } } : current)
+      onNotify(`已保存诊断反馈：${helpful ? '有帮助' : '无帮助'}`)
+    } catch (cause) {
+      setFeedbackError(getErrorMessage(cause, '保存诊断反馈失败'))
+    } finally {
+      setFeedbackLoading(null)
+    }
+  }
 
   return (
     <div className="page runs-page">
-      <PageHeader eyebrow="日常工作" title="运行中心" description="查看运行实例、定位失败原因并跟踪任务恢复。" actions={<><Button icon="download">导出日志</Button><Button icon="refresh">刷新状态</Button></>} />
-      <div className="run-stat-grid">
-        <Card><span className="run-stat-icon blue"><Icon name="runs" /></span><div><p>今日运行</p><strong>128</strong><small>较昨日 +12</small></div></Card>
-        <Card><span className="run-stat-icon green"><Icon name="check" /></span><div><p>成功实例</p><strong>121</strong><small>成功率 94.5%</small></div></Card>
-        <Card><span className="run-stat-icon orange"><Icon name="clock" /></span><div><p>运行中</p><strong>4</strong><small>平均 12m 08s</small></div></Card>
-        <Card><span className="run-stat-icon red"><Icon name="alert" /></span><div><p>失败实例</p><strong>3</strong><small>待处理 2 条</small></div></Card>
-      </div>
-      <Card className="list-card run-list-card">
-        <div className="list-toolbar"><div className="toolbar-left"><label className="table-search"><Icon name="search" size={17} /><input aria-label="搜索运行实例" placeholder="搜索实例 ID 或 工作流" /></label><select aria-label="运行状态"><option>全部状态</option><option>失败</option><option>运行中</option><option>成功</option></select><Button icon="calendar" size="small">今天</Button></div><span className="muted-text">自动刷新 · 30s</span></div>
-        <div className="table-wrap"><table className="data-table"><thead><tr><th>实例 / 工作流</th><th>状态</th><th>开始时间</th><th>耗时</th><th>触发方式</th><th>处理行数</th><th>版本</th></tr></thead><tbody>
-          {runs.map((run) => <tr key={run.id} className={`clickable-row ${selectedId === run.id ? 'selected-row' : ''}`} onClick={() => { setSelectedId(run.id); setShowAi(run.status === 'failed') }}><td><div className="run-name-cell"><strong>{run.workflow}</strong><small>{run.id}</small></div></td><td><StatusBadge status={run.status} /></td><td>{run.startedAt}</td><td>{run.duration}</td><td>{run.trigger}</td><td>{run.rows}</td><td><Tag>{run.version}</Tag></td></tr>)}
-        </tbody></table></div>
-      </Card>
-
-      <Card className="run-detail-card">
-        <div className="run-detail-header">
-          <div><div className="run-detail-title"><h2>{selected.workflow}</h2><StatusBadge status={selected.status} /></div><p>{selected.id} · {selected.startedAt} · {selected.version}</p></div>
-          <div className="page-actions">{failed && <Button variant="primary" icon="sparkles" onClick={() => setShowAi(!showAi)}>AI 诊断</Button>}<Button icon="refresh" onClick={() => onNotify('已创建重跑实例（原型）')}>重跑</Button><button className="icon-button" aria-label="更多运行操作"><Icon name="more" /></button></div>
-        </div>
-        <div className="run-flow" aria-label="任务节点运行状态">
-          {[
-            { name: '读取用户行为', sub: 'SeaTunnel', icon: 'database', status: 'success', time: '42s' },
-            { name: '行为数据清洗', sub: 'Trino SQL', icon: 'sql', status: 'success', time: '1m 18s' },
-            { name: '关联用户画像', sub: 'Trino SQL', icon: 'link', status: failed ? 'failed' : 'success', time: failed ? '2m 09s' : '1m 32s' },
-            { name: '写入行为宽表', sub: 'Iceberg', icon: 'layers', status: 'paused', time: '—' },
-            { name: '质量检查', sub: 'Quality', icon: 'quality', status: 'paused', time: '—' },
-          ].map((node, index, array) => <div className="run-flow-item" key={node.name}>
-            <button className={`run-flow-node flow-${node.status}`}><span className="flow-node-icon"><Icon name={node.icon as 'database'} size={19} /></span><span><strong>{node.name}</strong><small>{node.sub} · {node.time}</small></span><i>{node.status === 'success' ? <Icon name="check" size={12} /> : node.status === 'failed' ? <Icon name="close" size={12} /> : <Icon name="clock" size={12} />}</i></button>
-            {index < array.length - 1 && <div className={`flow-connector ${node.status === 'success' ? 'connector-success' : ''}`}><Icon name="chevron" size={14} /></div>}
-          </div>)}
-        </div>
-        <div className={`run-bottom-panel ${showAi && failed ? 'with-ai' : ''}`}>
-          <div className="log-panel">
-            <div className="log-tabs"><button className={logTab === 'error' ? 'active' : ''} onClick={() => setLogTab('error')}>错误日志 <span>1</span></button><button className={logTab === 'all' ? 'active' : ''} onClick={() => setLogTab('all')}>全部日志</button><button className={logTab === 'metrics' ? 'active' : ''} onClick={() => setLogTab('metrics')}>运行指标</button><div><button aria-label="复制日志"><Icon name="copy" size={15} /></button><button aria-label="下载日志"><Icon name="download" size={15} /></button></div></div>
-            {logTab === 'metrics' ? <div className="log-metrics"><div><span>峰值内存</span><strong>18.6 GB</strong></div><div><span>CPU 时间</span><strong>6m 42s</strong></div><div><span>扫描数据</span><strong>284 GB</strong></div><div><span>Shuffle 数据</span><strong>92 GB</strong></div></div> : <pre className="log-content"><code>{logTab === 'error' ? `[2026-11-02 09:20:41] [ERROR] TrinoQueryException\nQuery 20261102_092041_01842 failed\n\nJAVA_HEAP_SPACE: Exceeded memory limit of 18GB\n  at io.trino.operator.JoinOperator.buildHashTable(JoinOperator.java:184)\n  at io.trino.operator.工作流Driver.process(工作流Driver.java:392)\n\nTask: behavior_profile_join\nStage: stage-3 / task-17\nRows processed: 1,284,920` : `[2026-11-02 09:18:32] [INFO] Starting workflow run-20261102-0918\n[2026-11-02 09:18:34] [INFO] Version: v12 / trigger: schedule\n[2026-11-02 09:19:14] [INFO] Source extraction completed: 1.2M rows\n[2026-11-02 09:19:52] [INFO] Data cleaning completed\n[2026-11-02 09:20:41] [ERROR] JAVA_HEAP_SPACE: Exceeded memory limit`}</code></pre>}
-          </div>
-          {showAi && failed && <aside className="diagnosis-panel">
-            <div className="diagnosis-heading"><div><span><Icon name="sparkles" size={18} /></span><strong>AI 失败诊断</strong><Tag tone="purple">只读</Tag></div><button className="icon-button" aria-label="关闭 AI 诊断" onClick={() => setShowAi(false)}><Icon name="close" size={16} /></button></div>
-            <div className="diagnosis-summary"><span>失败摘要</span><p>关联用户画像时发生内存溢出，疑似由行为表中的高频用户导致 Join 数据倾斜。</p></div>
-            <div className="confidence"><span>诊断置信度</span><strong>高 · 87%</strong></div>
-            <div className="root-cause"><h3>最可能的根因</h3><div><span>01</span><p><strong>Join 右表存在热点 key</strong>用户 <code>user_0000</code> 占扫描行数的 38.6%，导致单个 Worker 内存超过 18 GB 限制。</p></div><div><span>02</span><p><strong>并发提升放大了内存压力</strong>本次并发由 4 提升至 8，较上一版本增加 2 个并发任务。</p></div></div>
-            <div className="evidence-box"><h3><Icon name="link" size={14} />证据引用</h3><button>错误日志 · 第 4–9 行 <Icon name="chevron" size={12} /></button><button>运行指标 · stage-3 <Icon name="chevron" size={12} /></button><button>版本变更 · v11 → v12 <Icon name="chevron" size={12} /></button></div>
-            <div className="suggestion-box"><h3><Icon name="sparkles" size={14} />建议修复</h3><ol><li>先过滤或拆分 <code>user_0000</code> 热点用户；</li><li>将 Join 调整为 skew join，并恢复并发至 4；</li><li>在测试环境验证后，再将内存上调至 24 GB。</li></ol><Button size="small" icon="eye" onClick={() => onNotify('已生成修复建议预览（原型）')}>预览修复建议</Button></div>
-            <div className="diagnosis-footer"><span><Icon name="shield" size={13} />不会自动执行任何修改</span><div><button aria-label="诊断有帮助"><Icon name="check" size={14} /></button><button aria-label="诊断没有帮助"><Icon name="close" size={14} /></button></div></div>
-          </aside>}
-        </div>
-      </Card>
+      <PageHeader eyebrow="日常工作" title="运行中心" description="查看真实运行状态、脱敏日志、质量结果与只读失败诊断，并按原版本创建重试运行。" actions={<Button icon="refresh" onClick={() => { void load() }} disabled={!workspaceId || loading}>刷新列表</Button>} />
+      {!canEdit && workspaceId && <p className="form-help">当前角色可读取运行、日志、质量结果和诊断并提交反馈；同步与重试需要 Developer 或 Admin 角色。</p>}
+      {workspaceLoading || loading ? <Card className="empty-state" role="status">正在加载运行实例…</Card> : error ? <Card className="inline-alert" role="alert">{error}<Button size="small" onClick={() => { void load() }}>重试</Button></Card> : !workspaceId ? <Card className="empty-state">请先选择可用工作空间。</Card> : <>
+        <Card className="list-card run-list-card">
+          <div className="list-toolbar"><label className="table-search"><Icon name="search" size={17} /><input aria-label="搜索运行实例" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索实例 ID 或工作流" /></label><span className="muted-text">共 {filtered.length} 条</span></div>
+          {filtered.length === 0 ? <div className="empty-state"><Icon name="runs" size={28} /><strong>{runs.length === 0 ? '当前工作空间还没有运行实例' : '没有匹配的运行实例'}</strong><p>{runs.length === 0 ? '发布工作流并创建手动运行后，实例会显示在这里。' : '请调整搜索词。'}</p></div> : <div className="table-wrap"><table className="data-table"><thead><tr><th>实例 / 工作流</th><th>状态</th><th>创建时间</th><th>开始时间</th><th>结束时间</th><th>触发方式</th><th>尝试次数</th></tr></thead><tbody>
+            {filtered.map((run) => {
+              const status = statusPresentation[run.status]
+              return <tr key={run.id} className={`clickable-row ${selected?.id === run.id ? 'selected-row' : ''}`} onClick={() => { void openDetail(run.id) }}><td><div className="run-name-cell"><strong>{workflowNames.get(run.workflow_id) ?? `工作流 #${run.workflow_id}`}</strong><small>运行 #{run.id} · 版本记录 #{run.workflow_version_id}</small></div></td><td><StatusBadge status={status.status} label={status.label} /></td><td>{formatTime(run.created_at)}</td><td>{formatTime(run.started_at)}</td><td>{formatTime(run.finished_at)}</td><td>{run.trigger_type}</td><td>{run.attempt}</td></tr>
+            })}
+          </tbody></table></div>}
+        </Card>
+        {selected && <Card className="run-detail-card"><div className="run-detail-header"><div><div className="run-detail-title"><h2>{workflowNames.get(selected.workflow_id) ?? `工作流 #${selected.workflow_id}`}</h2><StatusBadge status={statusPresentation[selected.status].status} label={statusPresentation[selected.status].label} /></div><p>运行 #{selected.id} · 工作流 #{selected.workflow_id} · 外部实例 {selected.external_run_id ?? '尚未分配'}</p></div><div className="page-actions"><Button icon="refresh" onClick={() => { void openDetail(selected.id) }}>读取详情</Button><Button icon="refresh" disabled={!canEdit || syncing} onClick={() => { void sync() }}>{syncing ? '正在同步…' : '同步状态'}</Button>{(selected.status === 'failed' || selected.status === 'cancelled') && <Button variant="primary" icon="play" disabled={!canEdit || retrying} onClick={() => { void retry() }}>{retrying ? '正在重试…' : '按原版本重试'}</Button>}</div></div>
+          {detailLoading ? <div className="empty-state" role="status">正在读取运行详情…</div> : <div className="run-detail-content">
+            {detailError && <div className="inline-alert" role="alert">{detailError}</div>}
+            <dl className="detail-grid"><div><dt>状态</dt><dd>{selected.status}</dd></div><div><dt>创建时间</dt><dd>{formatTime(selected.created_at)}</dd></div><div><dt>开始时间</dt><dd>{formatTime(selected.started_at)}</dd></div><div><dt>结束时间</dt><dd>{formatTime(selected.finished_at)}</dd></div><div><dt>触发方式</dt><dd>{selected.trigger_type}</dd></div><div><dt>尝试次数</dt><dd>{selected.attempt}</dd></div></dl>
+            {selected.error_summary && <div className="execution-error"><strong>后端错误摘要</strong><p>{selected.error_summary}</p></div>}
+            <section className="run-evidence-section" aria-label="运行日志与质量结果">
+              <div className="run-evidence-actions">
+                <div><h3>受控任务日志</h3><p>日志由 dwlle-api 脱敏并限制条数，浏览器不直接访问执行引擎。</p></div>
+                <label>日志条数<input aria-label="日志条数" type="number" min={1} max={100} value={logLimit} onChange={(event) => setLogLimit(Number(event.target.value))} /></label>
+                <Button disabled={logsLoading || !Number.isInteger(logLimit) || logLimit < 1 || logLimit > 100} onClick={() => { void loadLogs() }}>{logsLoading ? '正在读取日志…' : '读取脱敏日志'}</Button>
+                <Button disabled={qualityLoading} onClick={() => { void loadQualityResults() }}>{qualityLoading ? '正在读取质量结果…' : '读取质量结果'}</Button>
+              </div>
+              {logsError?.runId === selected.id && <div className="inline-alert" role="alert">{logsError.message}</div>}
+              {qualityError?.runId === selected.id && <div className="inline-alert" role="alert">{qualityError.message}</div>}
+              {logs?.runId === selected.id && <div className="run-log-list">{logs.data.entries.length === 0 ? <p className="muted-text">后端未返回任务日志。</p> : logs.data.entries.map((entry) => <article key={entry.task_instance_id} className="run-log-entry"><div><strong>{entry.task_name}</strong><Tag>{entry.state}</Tag><code>task #{entry.task_instance_id}</code></div><small>{formatTime(entry.started_at)} ～ {formatTime(entry.finished_at)}</small><pre>{entry.message || '（空日志）'}</pre></article>)}</div>}
+              {qualityResults?.runId === selected.id && <div className="quality-result-list"><h3>质量结果</h3>{qualityResults.data.length === 0 ? <p className="muted-text">后端未返回质量结果；可在同步执行状态后重试。</p> : <div className="table-wrap"><table className="data-table"><thead><tr><th>节点 / 规则</th><th>Dataset</th><th>状态</th><th>违规数</th><th>观测值</th><th>错误摘要</th></tr></thead><tbody>{qualityResults.data.map((result) => <tr key={result.id}><td><strong>{result.node_id}</strong><small>{qualityRuleLabels[result.rule]} · {result.rule}</small></td><td>#{result.dataset_asset_id}</td><td><StatusBadge status={result.status === 'passed' ? 'success' : 'failed'} label={result.status} /></td><td>{result.violation_count ?? '—'}</td><td>{result.observed_value ?? '—'}</td><td>{result.error_summary || '—'}</td></tr>)}</tbody></table></div>}</div>}
+            </section>
+            <div className="diagnosis-actions"><Button icon="sparkles" onClick={() => { void diagnose() }} disabled={diagnosisLoading}>{diagnosisLoading ? '正在读取诊断…' : '查看诊断'}</Button><span>仅失败运行可诊断；规则或模型结果均为只读，不执行修复。</span></div>
+            {diagnosisError?.runId === selected.id && <div className="inline-alert" role="alert">{diagnosisError.message}</div>}
+            {diagnosis?.runId === selected.id && <section className="rule-diagnosis" aria-label="失败诊断结果"><div className="diagnosis-heading"><div><span><Icon name="sparkles" size={18} /></span><strong>{diagnosis.data.source === 'model' ? '模型辅助诊断' : '规则诊断'}</strong><Tag tone="purple">{diagnosis.data.source}</Tag>{diagnosis.data.model_provider && <Tag>{diagnosis.data.model_provider}</Tag>}</div><Tag>{diagnosis.data.category}</Tag></div><div className="diagnosis-summary"><span>失败摘要</span><p>{diagnosis.data.summary}</p></div>
+              <div className="root-cause-list"><h3>根因候选</h3>{(diagnosis.data.root_cause_candidates ?? []).length === 0 ? <p>后端未返回根因候选。</p> : <ol>{diagnosis.data.root_cause_candidates.map((candidate, index) => <li key={`${candidate.cause}-${index}`}><p>{candidate.cause}</p><div>{candidate.evidence_references.map((reference) => <a key={reference} href={`#diagnosis-evidence-${selected.id}-${reference}`}><code>{reference}</code></a>)}</div></li>)}</ol>}</div>
+              <div className="diagnosis-evidence-list"><h3>证据引用</h3>{(diagnosis.data.evidence_references ?? []).length === 0 ? diagnosis.data.evidence.length === 0 ? <p>暂无证据</p> : diagnosis.data.evidence.map((item, index) => <div key={`${item}-${index}`}><p>{item}</p></div>) : diagnosis.data.evidence_references.map((reference, index) => <div key={reference} id={`diagnosis-evidence-${selected.id}-${reference}`}><code>{reference}</code><p>{diagnosis.data.evidence[index] ?? '后端未返回该引用的证据内容。'}</p></div>)}</div>
+              <div className="diagnosis-suggestions"><h3>修复建议</h3>{diagnosis.data.suggestions.length === 0 ? <p>暂无建议</p> : <ol>{diagnosis.data.suggestions.map((item) => <li key={item}>{item}</li>)}</ol>}</div>
+              <div className="diagnosis-feedback"><span>诊断是否有帮助？{diagnosis.data.feedback && <strong>已标记为{diagnosis.data.feedback.helpful ? '有帮助' : '无帮助'}</strong>}</span><div><Button size="small" aria-pressed={diagnosis.data.feedback?.helpful === true} disabled={feedbackLoading !== null} onClick={() => { void submitFeedback(true) }}>{feedbackLoading === true ? '正在保存…' : '有帮助'}</Button><Button size="small" aria-pressed={diagnosis.data.feedback?.helpful === false} disabled={feedbackLoading !== null} onClick={() => { void submitFeedback(false) }}>{feedbackLoading === false ? '正在保存…' : '无帮助'}</Button></div></div>
+              {feedbackError && <div className="inline-alert" role="alert">{feedbackError}</div>}
+            </section>}
+          </div>}
+        </Card>}
+      </>}
     </div>
   )
 }

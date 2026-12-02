@@ -24,3 +24,17 @@ class RunRead(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     updated_at: datetime
+
+
+class TaskLogEntry(BaseModel):
+    task_instance_id: int
+    task_name: str
+    state: str
+    started_at: datetime | None
+    finished_at: datetime | None
+    message: str
+
+
+class RunLogsRead(BaseModel):
+    run_id: int
+    entries: list[TaskLogEntry]

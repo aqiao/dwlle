@@ -6,7 +6,7 @@ set -euo pipefail
 : "${KEYCLOAK_ADMIN_SECRET_ARN:?}" "${KEYCLOAK_ALPHA_USER_SECRET_ARN:?}"
 : "${STORAGE_ROLE_ARN:?}" "${DS_IMAGE_DIGEST:?}" "${SEATUNNEL_IMAGE_DIGEST:?}"
 : "${TRINO_IMAGE_DIGEST:?}" "${POLARIS_IMAGE_DIGEST:?}" "${KEYCLOAK_IMAGE_DIGEST:?}"
-: "${CURL_IMAGE_DIGEST:?}"
+: "${CURL_IMAGE_DIGEST:?}" "${METRICS_SERVER_IMAGE_DIGEST:?}"
 
 WORK_DIR=/tmp/dwlle-deployment
 rm -rf "$WORK_DIR"
@@ -78,6 +78,7 @@ DS_CONFIG_SHA256="$(sha256sum "$WORK_DIR/manifests/dolphinscheduler.yaml" | cut 
 POLARIS_CONFIG_SHA256="$(sha256sum "$WORK_DIR/manifests/polaris.yaml" | cut -d ' ' -f1)"
 TRINO_CONFIG_SHA256="$(sha256sum "$WORK_DIR/manifests/trino.yaml" | cut -d ' ' -f1)"
 KEYCLOAK_CONFIG_SHA256="$(sha256sum "$WORK_DIR/manifests/keycloak.yaml" | cut -d ' ' -f1)"
+METRICS_SERVER_CONFIG_SHA256="$(sha256sum "$WORK_DIR/manifests/metrics-server.yaml" | cut -d ' ' -f1)"
 
 for file in "$WORK_DIR"/manifests/*.yaml; do
   sed -i \
@@ -93,16 +94,20 @@ for file in "$WORK_DIR"/manifests/*.yaml; do
     -e "s|__KEYCLOAK_CONFIG_SHA256__|$KEYCLOAK_CONFIG_SHA256|g" \
     -e "s|__RDS_SECRET_SHA256__|$RDS_SECRET_SHA256|g" \
     -e "s|__POLARIS_AUTH_SHA256__|$POLARIS_AUTH_SHA256|g" \
+    -e "s|__METRICS_SERVER_IMAGE_DIGEST__|$METRICS_SERVER_IMAGE_DIGEST|g" \
+    -e "s|__METRICS_SERVER_CONFIG_SHA256__|$METRICS_SERVER_CONFIG_SHA256|g" \
     "$file"
 done
 
-echo "[dwlle] Deploying DolphinScheduler, Polaris, Trino, and Keycloak"
+echo "[dwlle] Deploying DolphinScheduler, Polaris, Trino, Keycloak, and metrics-server"
 kubectl delete job polaris-setup -n dwlle --ignore-not-found
 kubectl apply -f "$WORK_DIR/manifests/service-account.yaml"
 kubectl apply -f "$WORK_DIR/manifests/dolphinscheduler.yaml"
 kubectl apply -f "$WORK_DIR/manifests/polaris.yaml"
 kubectl apply -f "$WORK_DIR/manifests/trino.yaml"
 kubectl apply -f "$WORK_DIR/manifests/keycloak.yaml"
+kubectl apply -f "$WORK_DIR/manifests/metrics-server.yaml"
+kubectl rollout status deployment/metrics-server -n kube-system --timeout=10m
 kubectl rollout status deployment/polaris -n dwlle --timeout=10m
 kubectl rollout status deployment/dolphinscheduler -n dwlle --timeout=10m
 kubectl rollout status deployment/trino -n dwlle --timeout=10m

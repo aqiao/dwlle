@@ -13,6 +13,20 @@
       "sha256": "ce60f2be4985de3aa9e643a2dda6b4b14013f6b853e8b1759e6782425e0dc7da"
     },
     {
+      "name": "dolphinscheduler-datasource-trino",
+      "version": "3.4.3",
+      "filename": "dolphinscheduler-datasource-trino-3.4.3-shade.jar",
+      "url": "https://repo1.maven.org/maven2/org/apache/dolphinscheduler/dolphinscheduler-datasource-trino/3.4.3/dolphinscheduler-datasource-trino-3.4.3-shade.jar",
+      "sha256": "fa2de1a8b2a65c60955d2df2a5cdda58f41ab3ff556483a7e957927e8c2cfcf0"
+    },
+    {
+      "name": "dolphinscheduler-task-sql",
+      "version": "3.4.3",
+      "filename": "dolphinscheduler-task-sql-3.4.3-shade.jar",
+      "url": "https://repo1.maven.org/maven2/org/apache/dolphinscheduler/dolphinscheduler-task-sql/3.4.3/dolphinscheduler-task-sql-3.4.3-shade.jar",
+      "sha256": "ca914bfbe6dcc76b986aa9dc9e21ce36f747415e5dc477b6b87b91f48c32389e"
+    },
+    {
       "name": "seatunnel",
       "version": "3.0.0",
       "url": "https://downloads.apache.org/seatunnel/3.0.0/apache-seatunnel-3.0.0-bin.tar.gz",
@@ -40,6 +54,13 @@
       "sha256": "70b65eaec096450921c600c426fe407325332fab441769a51900569f5c83dbc5"
     },
     {
+      "name": "postgresql-jdbc-ds",
+      "version": "42.7.8",
+      "filename": "postgresql-jdbc-42.7.8.jar",
+      "url": "https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.8/postgresql-42.7.8.jar",
+      "sha256": "2a32a9dcbc42d67a50ad3a0de5efd102c8d2be46720045f2cbd6689f160ab7c7"
+    },
+    {
       "name": "keycloak",
       "version": "26.8.1",
       "filename": "keycloak-26.8.1.tar.gz",
@@ -52,6 +73,20 @@
       "filename": "kubectl-v1.36.0-arm64",
       "url": "https://dl.k8s.io/release/v1.36.0/bin/linux/arm64/kubectl",
       "sha256": "9f9d9c44a7b5264515ac9da5991584e2395bd50662e651132337e7b4d0c56f8f"
+    },
+    {
+      "name": "uv",
+      "version": "0.12.9",
+      "filename": "uv-0.12.9-aarch64-unknown-linux-gnu.tar.gz",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.12.9/uv-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "c36fe17937ff6bd16dc42fc13854b5465999fcab2efe0af559381e945e3c6001"
+    },
+    {
+      "name": "uv",
+      "version": "0.12.9",
+      "filename": "uv-0.12.9-x86_64-unknown-linux-gnu.tar.gz",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.12.9/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "ec7a99cd05e0cd7f80243f135ce1361c76835cb0ee60055d14d20eba8eba1460"
     }
   ],
   "images": [
@@ -94,6 +129,15 @@
       "digest": "sha256:bca0fb7cd3cc388e2dc1f9942e95a1d3306903c2d7ca670e45c440df7ca3ec52",
       "filename": "eclipse-temurin-8u462-b08-jre.tar",
       "sha256": "22a042b8b151882640ea99952184e2629a0c95315cb033bd96068bdc8de1ee1a"
+    },
+    {
+      "name": "metrics-server-image",
+      "version": "v0.8.0",
+      "reference": "registry.aliyuncs.com/google_containers/metrics-server:v0.8.0",
+      "digest": "sha256:421ca80cdee35ba18b1319e0e7d2d677a5d5be111f8c9537dd4b03dc90792bf9",
+      "filename": "metrics-server-v0.8.0.tar",
+      "sha256": "53c6b9e22fb7adbb240a4dd792d14d6e40111df866e8caadea5249403e6a34a8"
     }
   ]
 }
+
