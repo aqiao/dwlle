@@ -24,6 +24,7 @@ const clientId = (import.meta.env.VITE_OIDC_CLIENT_ID as string | undefined) ?? 
 const scope = (import.meta.env.VITE_OIDC_SCOPE as string | undefined) ?? 'openid profile email'
 const redirectUri = (import.meta.env.VITE_OIDC_REDIRECT_URI as string | undefined) ?? window.location.origin
 let discoveryPromise: Promise<DiscoveryDocument> | undefined
+let completionPromise: Promise<boolean> | undefined
 
 function base64Url(bytes: ArrayBuffer | Uint8Array): string {
   const array = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
@@ -107,7 +108,7 @@ function idTokenClaims(idToken: string): Record<string, unknown> {
   return JSON.parse(atob(normalized)) as Record<string, unknown>
 }
 
-export async function completeLogin(): Promise<boolean> {
+async function performCompleteLogin(): Promise<boolean> {
   const parameters = new URLSearchParams(window.location.search)
   const code = parameters.get('code')
   const error = parameters.get('error')
@@ -154,6 +155,13 @@ export async function completeLogin(): Promise<boolean> {
   sessionStorage.removeItem(PENDING_STORAGE_KEY)
   window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.hash}`)
   return true
+}
+
+export function completeLogin(): Promise<boolean> {
+  completionPromise ??= performCompleteLogin().finally(() => {
+    completionPromise = undefined
+  })
+  return completionPromise
 }
 
 export async function endLogin(): Promise<void> {
